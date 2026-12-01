@@ -56,6 +56,10 @@ decision function that went wrong, the real message that broke it, what must be 
 state that should never exist, a query in `runtime/cortex/invariants.py`. The health check runs every morning
 after 05:00 Dubai (`invariants.maybe_run` in the engine loop), applies only safe reversible repairs, and raises one
 notification; `python -m cortex.invariants [--fix]` runs it on demand. A fix with no case is not done.
+A health notice about a deal is filed under THAT DEAL'S COMPANY (`invariants.notice_company`, owner 1 Dec 2026): they
+were all raised with no company, and a no-company notice shows under every company filter, so Sensa deal 164's
+"nothing planned" sat in the Tabscanner Inbox. Note `crm_projects.company` holds short names ("Sensa"), which match
+`companies.slug`, not `companies.name` ("Sensa Productions"). A coalesced notice also picks up its company.
 
 The manual steps below are what the script does:
 

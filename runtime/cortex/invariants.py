@@ -401,6 +401,22 @@ def owner_lines(c: dict, rows: list) -> list:
     return out
 
 
+def notice_company(deal) -> int | None:
+    """The company a health notice belongs to (owner, 1 Dec 2026: "how did this end up in Tabscanner?"). Every notice
+    used to be raised with NO company, and a no-company notice shows under every company filter, so a Sensa deal's
+    "nothing planned" sat in the Tabscanner Inbox. A notice about a deal is filed under that deal's company; a
+    notice about no deal stays company-wide."""
+    if not str(deal or "").isdigit():
+        return None
+    from . import crm
+    p = db.one("select company from crm_projects where id=%s", (int(deal),))
+    if not p or not p.get("company"):
+        return None
+    co = db.one("select id from companies where name=%s or lower(name)=lower(%s) or slug=lower(%s) order by id limit 1",
+                (crm._org(p["company"]), p["company"], p["company"]))
+    return (co or {}).get("id")
+
+
 def _owner_notices(out: dict) -> None:
     from . import notifications
     live = set()
@@ -420,6 +436,7 @@ def _owner_notices(out: dict) -> None:
             if _last and _last["state"] == "dismissed" and (_last.get("title"), _last.get("body") or "") == (title, body):
                 continue
             notifications.notify(title, body, priority="normal", category="approval",
+                                 company_id=notice_company(deal),
                                  target_type="deal" if deal else None, target_id=deal, dedup_key=key)
     # a notice whose problem has gone clears itself; the old one-card summaries go too
     for n in db.query("select id, dedup_key from notifications where state in ('unread','read','snoozed') and "

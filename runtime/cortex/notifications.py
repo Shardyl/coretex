@@ -148,8 +148,8 @@ def notify(title: str, body: str = "", *, priority: str = "normal", category: st
                 _dt = (db.one("select title from crm_projects where id=%s", (int(tid),)) or {}).get("title")                     if str(tid or "").isdigit() else None
                 title = f"{len(items)} things due" + (f" on {_dt[:70]}" if _dt else "")
             row = db.execute("update notifications set count=count+1, title=%s, body=%s, items=%s::jsonb, "
-                             "fired_at=now() where id=%s returning *",
-                             (title, body, Json(items), existing["id"]))
+                             "company_id=coalesce(%s, company_id), fired_at=now() where id=%s returning *",
+                             (title, body, Json(items), company_id, existing["id"]))
             _route(row, priority)
             return row
 

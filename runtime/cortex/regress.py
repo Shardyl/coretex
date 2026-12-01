@@ -1559,6 +1559,20 @@ def _cases():
                 and "addEventListener('popstate'" in web and 'onclick="dealBack()" aria-label="Back"' in web
                 and "if(tab==='deal')" in web
                 and "go('crm');setTimeout(()=>openProject(" not in web)   # no deal link leaves the card's tab any more
+    def _notice_company():
+        from . import invariants as _inv
+        want = {"Sensa": "sensa", "Tabscanner": "tabscanner", "Sky Vision": "skyvision", "Snap Rewards": "snaprewards"}
+        for name, slug in want.items():
+            d = db.one("select id from crm_projects where company=%s order by id limit 1", (name,))
+            if d and _inv.notice_company(d["id"]) != (store.get_company_by_slug(slug) or {}).get("id"):
+                return False
+        nt = open(os.path.join(os.path.dirname(__file__), "notifications.py"), encoding="utf-8").read()
+        iv = open(os.path.join(os.path.dirname(__file__), "invariants.py"), encoding="utf-8").read()
+        return (_inv.notice_company(None) is None and "company_id=coalesce(%s, company_id)" in nt
+                and "company_id=notice_company(deal)" in iv)
+    case("a health notice about a deal is filed under that deal's company, not shown in every company",
+         "owner 1 Dec: Sensa deal 164 'nothing planned' showed in the Tabscanner Inbox: 'how did this end up in Tabscanner?'",
+         _notice_company)
     def _crm_sheet():
         web = open(os.path.join(os.path.dirname(__file__), "..", "..", "web", "index.html"), encoding="utf-8").read()
         od = web[web.index("function openDeal("):]
