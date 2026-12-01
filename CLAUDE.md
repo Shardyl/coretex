@@ -5058,3 +5058,15 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
   ANY deal by person or organisation (Lost and Rejected included), and any `TALKED_EVENTS` in history
   (inbound_email, email_sent, reply_sent, scrape_merge, WhatsApp, enquiry, meeting notes, registration...).
   Card 2069: 1,127 -> 1,099.
+- **Reply flow (owner, 1 Dec 2026), replacing the 12 Oct no-hand-off rule.** An interested cold reply becomes an
+  ordinary `email_reply` card FROM `instantly.reply_from` (Sensa rashad@sensa.digital) on skill 120, carrying
+  `thread` = {id "", msg_id = their Instantly `message_id`, references = the thread's message ids}, so their mail
+  client threads it and the outreach mailbox drops out; cc per the skill envelope (gino@) plus the profile's
+  always_cc. Their reply is logged as `inbound_email` (gate.py's who-spoke-last reads it). The contact is tagged
+  `Instantly engaged` (crm_master.tags), stage Engaged, and is NOT an opportunity: `crm.auto_opportunity` returns
+  None for that tag unless `instantly.real_need` (Haiku: brief, budget, date, specific job, a call) says so.
+  `engaged_tick` (hourly): a booked call (`calendar.next_meeting_with`) makes the opportunity; otherwise, once we
+  have answered and they go quiet, follow-up cards (`followup: chase`, so the gate and thread adoption apply) from
+  the reply address on `instantly.engaged_cadence` = [3,7,7,7,30,30] days after our last email. The cockpit's
+  "Create opportunity" on the card is the manual route. Profile + rules backups `skill120_rules:backup-2026-12-01-replyflow`.
+  Calls are "a short call", never a length (GOAL AND OFFER rule).
