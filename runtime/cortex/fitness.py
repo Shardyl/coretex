@@ -1107,7 +1107,16 @@ _PRESETS_WATCH = {
     # 11 Oct 2026 (owner): the treadmill warm-up before a 4x4 is its OWN Zone 2 session, not hidden inside the 4x4
     "id_jge_z2_warmup": ("Zone 2 Treadmill warm-up - JGE", "Treadmill", False),
 }
-_JGE = {"z2_30": "id_1kgluk8k", "z2_45": "id_88zxee26", "z2_67": "id_n6yi12xi", "4x4": "id_bv0krd6v"}
+_JGE = {"z2_15": "id_jge_z2_15", "z2_30": "id_1kgluk8k", "z2_45": "id_88zxee26", "z2_67": "id_n6yi12xi",
+        "4x4": "id_bv0krd6v"}
+
+
+def _elliptical_preset(mins: float) -> str:
+    """Which JGE Zone 2 elliptical preset a watch session of this length is. Owner, 1 Dec 2026: a ~15 minute
+    elliptical is its own session ("when it sees 15 minutes on the elliptical, it should put it on that session"),
+    so anything under 23 minutes goes to the 15-minute preset."""
+    return (_JGE["z2_67"] if mins >= 60 else _JGE["z2_45"] if mins >= 40 else _JGE["z2_30"] if mins >= 23
+            else _JGE["z2_15"])
 
 
 def _ensure_watch_presets():
@@ -1296,7 +1305,7 @@ def reconcile_watch(since: date | None = None) -> dict:
         elif kind == "titled":
             preset, extra, conf, how = titled, _settings_for(titled), True, "prefilled"
         elif new and kind == "elliptical":
-            preset = _JGE["z2_67"] if mins >= 60 else _JGE["z2_45"] if mins >= 40 else _JGE["z2_30"]
+            preset = _elliptical_preset(mins)
             extra = _last_settings(preset) or {"1": "17", "2": "60"}   # his stated defaults: level 17, 60 rpm
             conf, how = False, "prefilled"
         elif new and kind == "4x4":
