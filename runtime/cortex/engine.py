@@ -8560,7 +8560,11 @@ def _quote_intent(text: str, guarded: bool = True) -> dict | None:
         if out["mode"] in ("scrap", "new_number", "option"):
             if not _QUOTE_OPTION_WORDS.search(text or ""):
                 return None
-        elif not _QUOTE_CHANGE.search(_EMAIL_EDIT.sub(" ", text or "")):
+        elif not (_QUOTE_CHANGE.search(_EMAIL_EDIT.sub(" ", text or ""))
+                  # "On option B, drop the vertical cut-down": naming the option letter IS aiming at the quotation,
+                  # whatever the deliverable is called (1 Dec 2026: Haiku now reads it as a revise of B, and
+                  # "cut-down" is not a word _QUOTE_CHANGE knows, so the decision was dropped)
+                  or (out.get("option") and re.search(rf"\boption\s+{out['option']}\b", text or "", re.I))):
             return None
     rr = r.get("revision_rounds")
     if isinstance(rr, (int, float)) and 1 <= int(rr) <= 5 and (
