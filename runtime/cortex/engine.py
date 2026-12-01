@@ -1665,6 +1665,17 @@ def _execute(task: dict, skill: dict, company: dict, actor: str, auto: bool = Fa
         return {"sent_to": f"YouTube: {rq.get('watch_url')}"}
     if task["kind"] in ("instantly_campaign", "instantly_reply"):   # instantly.py: the send happens here, after the gate
         from . import instantly
+        if task["kind"] == "instantly_campaign":
+            try:   # the format and the merge tags are checked NOW; the upload and lead checks run on a thread
+                instantly.parse_sequence(task.get("draft") or "")
+            except ValueError as _pe:
+                store.update_task(task["id"], status="awaiting_approval", last_status=str(_pe)[:300])
+                return {"blocked": True, "error": f"Not launched: {_pe}. Reply on the card to fix it."}
+            store.update_task(task["id"], status="sending")
+            store.log_decision(task["id"], skill["id"], actor, "approve", snapshot={"draft": task.get("draft")})
+            instantly.launch_bg(task, company, actor)
+            return {"sent_to": "Instantly: launching now. Every lead is checked first; a notice follows when it is "
+                               "live, or the card comes back saying why."}
         try:
             res = (instantly.launch(task, company, actor) if task["kind"] == "instantly_campaign"
                    else instantly.send_reply(task, company, actor))

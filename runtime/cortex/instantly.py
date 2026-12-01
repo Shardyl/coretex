@@ -259,9 +259,56 @@ SEQUENCE_CONTRACT = (
     "OUTPUT FORMAT (the send reads it by code, so keep it exactly): one block per email, in order:\n"
     "EMAIL 1 | DAY 0\nSUBJECT: <subject>\nBODY:\n<plain-text body>\n\n"
     "EMAIL 2 | DAY <n>\nSUBJECT: <subject, or leave empty to continue the same thread>\nBODY:\n<body>\n"
-    "...and so on. DAY = days after email 1. Use the merge tags {{firstName}} and {{companyName}} exactly as "
-    "written where you want their first name or company. Plain text only (no markdown, no HTML): blank lines "
-    "between paragraphs, links written out in full. Nothing before EMAIL 1 and nothing after the last body.")
+    "...and so on. DAY = days after email 1.\n"
+    "PERSONALISATION, filled per person by code; these two are the ONLY merge tags allowed, never in a subject:\n"
+    "- {{greeting}} alone on the first line of EVERY body. It becomes 'Hello Sam,' or just 'Hello,' when we do not "
+    "have a usable first name. Write no other greeting and never {{firstName}}.\n"
+    "- {{companyRef}} for their company, mid-sentence only, where 'your team' would read just as naturally (it "
+    "becomes the company name, or 'your team' when we do not have one). Never start a sentence with it, never "
+    "write {{companyName}}, never 'at {{companyRef}}' or a possessive of it.\n"
+    "Plain text only (no markdown, no HTML): blank lines between paragraphs, links written out in full. Nothing "
+    "before EMAIL 1 and nothing after the last body.")
+
+# The only merge tags a Cortex sequence may use. Instantly leaves a field EMPTY when a lead has no value
+# ("Hello ,", a missing company), so the person's words are computed by code per lead (`lead_vars`) and always
+# carry a value: no name means no name in the email, never a blank (owner, 1 Dec 2026).
+MERGE_TAGS = ("greeting", "companyRef")
+_TAG = re.compile(r"\{\{\s*([^{}]*?)\s*\}\}")
+_HONORIFIC = re.compile(r"^(?:dr|mr|mrs|ms|miss|eng|engr|prof|sheikh|sh|adv|capt|h\.?e)\.?\s+", re.I)
+_ROLE_WORDS = {"sales", "info", "admin", "marketing", "team", "hello", "contact", "office", "hr", "accounts",
+               "support", "enquiries", "reception", "manager", "customer", "service", "media", "pr"}
+_LEGAL = {"llc", "fz", "fze", "fzco", "fzllc", "llcfz", "llcfze", "llcopc", "opc", "ltd", "limited", "pvt", "plc",
+          "inc", "gmbh", "co", "spc", "smc", "est", "wll", "dmcc", "pjsc", "psc", "bv", "sarl", "srl", "ag", "sa"}
+
+
+def clean_first(v) -> str:
+    """A first name we would greet someone by, or '' (an initial, a role mailbox, digits, junk: no name)."""
+    s = re.sub(r"\(.*?\)", " ", str(v or "")).strip()
+    s = _HONORIFIC.sub("", s).strip()
+    s = (s.split() or [""])[0].strip(".,'-_")
+    if len(s) < 2 or not re.fullmatch(r"[^\W\d_]+(?:['-][^\W\d_]+)*", s) or s.lower() in _ROLE_WORDS:
+        return ""
+    return s.capitalize() if (s.isupper() or s.islower()) else s
+
+
+def clean_company(v) -> str:
+    """A company name as a person would say it (legal suffixes and brackets dropped), or '' (a domain, an email,
+    a number, nothing)."""
+    s = re.sub(r"\(.*?\)?$|\(.*?\)", " ", str(v or "")).strip()
+    if not s or "@" in s or re.search(r"https?://|www\.", s, re.I) or re.fullmatch(r"[\w-]+(?:\.[a-z]{2,})+", s, re.I):
+        return ""
+    toks = s.split()
+    while toks and (re.sub(r"[.\-,&]", "", toks[-1]).lower() in _LEGAL or not re.sub(r"[.\-,&]", "", toks[-1])):
+        toks.pop()
+    s = " ".join(toks).strip(" ,.-&")
+    if len(s) < 2 or not re.search(r"[^\W\d_]", s):
+        return ""
+    return s
+
+
+def lead_vars(first, company) -> dict:
+    f, c = clean_first(first), clean_company(company)
+    return {"greeting": f"Hello {f}," if f else "Hello,", "companyRef": c or "your team"}
 
 
 def _media(ids) -> list[dict]:
@@ -394,6 +441,15 @@ def parse_sequence(draft: str) -> list[dict]:
         steps.append({"day": int(m.group(2)), "subject": (sm.group(1).strip() if sm else ""), "body": body})
     if not steps[0]["subject"]:
         raise ValueError("email 1 has no subject")
+    for n, s in enumerate(steps, 1):   # a tag Instantly cannot fill for everyone never reaches a prospect
+        if _TAG.search(s["subject"]):
+            raise ValueError(f"email {n}'s subject uses a merge tag; subjects carry none")
+        bad = sorted({t for t in _TAG.findall(s["body"]) if t not in MERGE_TAGS})
+        if bad:
+            raise ValueError(f"email {n} uses {', '.join('{{' + b + '}}' for b in bad)}: only {{greeting}} and "
+                             "{{companyRef}} are filled for every person")
+        if not s["body"].lstrip().startswith("{{greeting}}"):
+            raise ValueError(f"email {n} does not open with {{greeting}} on its first line")
     days = [s["day"] for s in steps]
     if days != sorted(days):
         raise ValueError("the DAY numbers are not in order")
@@ -435,6 +491,41 @@ def _schedule(c: dict) -> dict:
                            "timezone": s.get("timezone") or "Asia/Dubai"}]}
 
 
+def campaign_leads(cid: str) -> list[dict]:
+    items, after = [], None
+    while True:
+        b = {"campaign": cid, "limit": 100}
+        if after:
+            b["starting_after"] = after
+        d = api("POST", "/leads/list", b)
+        items += d.get("items") or []
+        after = d.get("next_starting_after")
+        if not after or not d.get("items"):
+            return items
+
+
+def launch_bg(task: dict, company: dict, actor: str = "owner") -> None:
+    """Launch on a thread: re-checking a draft's leads one by one takes minutes. The card shows 'sending' until a
+    notice says it is live, or it goes back to the Inbox saying why (nothing is started on a failure)."""
+    import threading
+    from . import notifications
+
+    def _run():
+        try:
+            r = launch(task, company, actor)
+            notifications.notify(f"Live in Instantly: {r['name']}",
+                                 f"{r['carved']:,} people on {r['senders']} mailboxes, {r['steps']} emails. "
+                                 f"{r['uploaded']:,} uploaded, {r.get('removed', 0):,} suppressed leads taken out of the "
+                                 f"draft, {r.get('fixed', 0):,} given their greeting and company fields.",
+                                 category="approval", company_id=company["id"], target_type="task", target_id=str(task["id"]))
+        except Exception as e:  # noqa: BLE001
+            store.update_task(task["id"], status="awaiting_approval", last_status=str(e)[:300])
+            notifications.notify(f"Instantly launch stopped: {task.get('title') or task['id']}",
+                                 f"Nothing was started. {str(e)[:400]}", priority="high", category="approval",
+                                 company_id=company["id"], target_type="task", target_id=str(task["id"]))
+    threading.Thread(target=_run, name=f"instantly-launch-{task['id']}", daemon=True).start()
+
+
 def launch(task: dict, company: dict, actor: str = "owner") -> dict:
     """Approved: create (or rebuild a draft) campaign, upload the re-carved audience, activate. Returns a summary."""
     rq = task.get("request") or {}
@@ -465,18 +556,38 @@ def launch(task: dict, company: dict, actor: str = "owner") -> dict:
     pl = plan_details()
     room = max(0, int(pl.get("lead_limit") or 0) - int(pl.get("lead_count") or 0)) if pl else None
     lim = ic.get("limit")
-    if room is not None:
+    if room is not None and not target:   # leads already in a draft are already counted in the cap
         lim = min(int(lim), room) if lim else room
     people = audience(company, ic.get("spec") or {}, lim, ic.get("target_name"))
+    want = {p["email"].strip().lower(): lead_vars(p.get("first_name"), p.get("company_name")) for p in people}
     uploaded = skipped = 0
     for i in range(0, len(people), 500):
-        batch = [{"email": p["email"].strip(), "first_name": (p.get("first_name") or "").strip(),
-                  "last_name": (p.get("last_name") or "").strip(), "company_name": (p.get("company_name") or "").strip(),
+        batch = [{"email": p["email"].strip(), "first_name": clean_first(p.get("first_name")),
+                  "last_name": (p.get("last_name") or "").strip(), "company_name": clean_company(p.get("company_name")),
                   "website": (p.get("website") or "").strip(),
-                  "custom_variables": {"jobTitle": (p.get("job_title") or "")[:120]}} for p in people[i:i + 500]]
+                  "custom_variables": {"jobTitle": (p.get("job_title") or "")[:120],
+                                       **want[p["email"].strip().lower()]}} for p in people[i:i + 500]]
         r = api("POST", "/leads/add", {"campaign_id": cid, "skip_if_in_campaign": True, "leads": batch})
         uploaded += int(r.get("leads_uploaded") or 0)
         skipped += int(r.get("skipped_count") or 0) + int(r.get("duplicated_leads") or 0) + int(r.get("in_blocklist") or 0)
+    # EVERY LEAD IN THE CAMPAIGN IS CHECKED BEFORE IT STARTS: a draft's existing leads were not uploaded by us, so a
+    # suppressed person still in it is REMOVED (stays in the CRM), and anyone missing the personal fields gets them.
+    removed = fixed = 0
+    for ld in campaign_leads(cid):
+        em = (ld.get("email") or "").strip().lower()
+        if em not in want:
+            api("DELETE", f"/leads/{ld['id']}")
+            removed += 1
+            continue
+        pay = ld.get("payload") or {}
+        if any(pay.get(k) != v for k, v in want[em].items()):
+            api("PATCH", f"/leads/{ld['id']}", {"custom_variables": want[em]})   # merges; other fields kept
+            fixed += 1
+    missing = [ld.get("email") for ld in campaign_leads(cid)
+               if any(not str((ld.get("payload") or {}).get(k) or "").strip() for k in MERGE_TAGS)]
+    if missing:
+        raise RuntimeError(f"{len(missing)} leads still have no greeting/company field (e.g. {missing[0]}); "
+                           "the campaign was NOT started")
     api("POST", f"/campaigns/{cid}/activate", {})
     emails = [p["email"] for p in people]
     if emails:   # the CRM knows who is in which campaign at once; the 04:00 sync then tracks their status
@@ -487,7 +598,8 @@ def launch(task: dict, company: dict, actor: str = "owner") -> dict:
                                                "text": f"Added to Instantly campaign '{body['name']}' (card #{task['id']})"}]),
                     [e.lower() for e in emails]))
     res = {"campaign_id": cid, "name": body["name"], "uploaded": uploaded, "skipped": skipped,
-           "carved": len(people), "senders": len(snd), "steps": len(steps), "activated_by": actor}
+           "carved": len(people), "senders": len(snd), "steps": len(steps), "activated_by": actor,
+           "removed": removed, "fixed": fixed}
     store.update_task(task["id"], status="done", request={**rq, "instantly": {**ic, "launched": res}})
     return res
 

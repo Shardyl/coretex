@@ -3470,29 +3470,53 @@ def _cases():
     # --- Instantly through Cortex (owner, 1 Dec 2026: campaigns, replies, the monthly Super Search)
     def _instantly_sequence():
         from . import instantly as _in
-        card = ("EMAIL 1 | DAY 0\nSUBJECT: AI films for {{companyName}}\nBODY:\nHello {{firstName}},\n\nSee "
-                "https://www.youtube.com/watch?v=abc123def45 for one.\n\nRashad\n\n"
-                "EMAIL 2 | DAY 3\nSUBJECT:\nBODY:\nHello again {{firstName}},\n\nA quick follow-up.\n\n"
-                "EMAIL 3 | DAY 7\nSUBJECT: \nBODY:\nOne more.\n\n"
-                "EMAIL 4 | DAY 11\nSUBJECT: Last note\nBODY:\nClosing the loop.")
+        card = ("EMAIL 1 | DAY 0\nSUBJECT: AI films for your next launch\nBODY:\n{{greeting}}\n\nIf {{companyRef}} has "
+                "a launch coming, see https://www.youtube.com/watch?v=abc123def45 for one.\n\nRashad\n\n"
+                "EMAIL 2 | DAY 3\nSUBJECT:\nBODY:\n{{greeting}}\n\nA quick follow-up.\n\n"
+                "EMAIL 3 | DAY 7\nSUBJECT: \nBODY:\n{{greeting}}\n\nOne more.\n\n"
+                "EMAIL 4 | DAY 11\nSUBJECT: Last note\nBODY:\n{{greeting}}\n\nClosing the loop.")
         st = _in.parse_sequence(card)
         seq = _in.build_sequence(st)[0]["steps"]
         html = seq[0]["variants"][0]["body"]
         ok = ([s["day"] for s in st] == [0, 3, 7, 11] and st[1]["subject"] == "" and st[3]["subject"] == "Last note"
               and [s["delay"] for s in seq] == [3, 4, 4, 1]
-              and '<a href="https://www.youtube.com/watch?v=abc123def45">' in html and "{{firstName}}" in html
+              and '<a href="https://www.youtube.com/watch?v=abc123def45">' in html and "{{greeting}}" in html
               and "<div><br /></div>" in html)
         bad = 0
-        for broken in ("Hello there, no blocks at all", "EMAIL 1 | DAY 0\nSUBJECT: x\nBODY:\n",
-                       "EMAIL 1 | DAY 0\nSUBJECT:\nBODY:\nno subject on the first email",
-                       "EMAIL 1 | DAY 5\nSUBJECT: a\nBODY:\nx\nEMAIL 2 | DAY 2\nSUBJECT:\nBODY:\ny"):
+        g = "EMAIL 1 | DAY 0\nSUBJECT: x\nBODY:\n"
+        for broken in ("Hello there, no blocks at all", g,
+                       "EMAIL 1 | DAY 0\nSUBJECT:\nBODY:\n{{greeting}}\nno subject on the first email",
+                       "EMAIL 1 | DAY 5\nSUBJECT: a\nBODY:\n{{greeting}}\nx\nEMAIL 2 | DAY 2\nSUBJECT:\nBODY:\n{{greeting}}\ny",
+                       # the owner's "Hello company name" fault: a tag Instantly leaves blank never launches
+                       g + "Hello {{firstName}},\n\nx", g + "{{greeting}}\n\nFor {{companyName}} we can help.",
+                       "EMAIL 1 | DAY 0\nSUBJECT: For {{companyRef}}\nBODY:\n{{greeting}}\n\nx",
+                       g + "Hi there,\n\n{{greeting}}"):
             try:
                 _in.parse_sequence(broken)
             except ValueError:
                 bad += 1
-        return ok and bad == 4
+        return ok and bad == 8
     case("a campaign card is read into Instantly steps by code, and a card that breaks the format never launches",
          "owner, 1 Dec 2026 (Instantly build)", _instantly_sequence)
+
+    def _instantly_vars():
+        from . import instantly as _in
+        # real values from the Dubai Marketing Managers draft (1 Dec 2026)
+        names = {"Dr. Swetha": "Swetha", "Rovie (rob)": "Rovie", "Evans M.": "Evans", "Ala'a": "Ala'a",
+                 "Sales1": "", "M": "", "Abdul_basheer": "", "SAM": "Sam", "": "", None: "", "marketing": ""}
+        cos = {"Golden Hats Technical Works L.l.c": "Golden Hats Technical Works",
+               "Advertium Technologies . L.l.c": "Advertium Technologies", "Infobay (smc Pvt.)": "Infobay",
+               "Continuum Media L.l.c-fz": "Continuum Media", "Juma Al Majid Holding Group L.l.c":
+               "Juma Al Majid Holding Group", "Slipstream.agency": "", "dubaigolf.com": "", "Majid Al Futtaim":
+               "Majid Al Futtaim", "": "", None: "", "123": "", "Sabha Advertising Company L.l.c":
+               "Sabha Advertising Company"}
+        n_ok = all(_in.clean_first(k) == v for k, v in names.items())
+        c_ok = all(_in.clean_company(k) == v for k, v in cos.items())
+        a, b = _in.lead_vars("Dr. Swetha", "Firstpoint L.l.c"), _in.lead_vars("M", "")
+        return (n_ok and c_ok and a == {"greeting": "Hello Swetha,", "companyRef": "Firstpoint"}
+                and b == {"greeting": "Hello,", "companyRef": "your team"})
+    case("no first name means no name in the greeting, no company means no company: never a blank merge field",
+         "owner, 1 Dec 2026 ('Hello company name' not inserted; Dubai MM draft data)", _instantly_vars)
 
     def _instantly_gates():
         from . import engine as _en
