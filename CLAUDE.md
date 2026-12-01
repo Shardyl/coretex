@@ -5042,3 +5042,9 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
   left in a draft; stays in the CRM), a lead missing a field is PATCHed (CRM value, else Instantly's own,
   cleaned), and it re-reads them all and does NOT activate if any lead lacks a field. Rule on skill 120
   (backup `skill120_rules:backup-2026-12-01-merge`).
+- **Opt-out in every cold email (owner, 1 Dec 2026: "we should be ethical").** Universal rule on
+  outreach-cold-email-campaigns (backup `universal_rules:outreach-cold-email-campaigns:backup-2026-12-01-optout`):
+  a line before the sign-off, reply "out" and we will not message them again. `parse_sequence` refuses an email
+  without it (`_OPTOUT_LINE`); a reply that is ONLY out/stop/unsubscribe/remove me/not interested is marked Not
+  interested by code (`is_optout`), before Haiku. A rebuilt draft takes the card's name in Instantly (card 2069
+  renamed "Sensa AI commercials to Dubai marketing and brand managers, Dec 2026").
