@@ -524,6 +524,10 @@ fetches BEFORE it touches the page when the Inbox is already showing (no Loading
 content); a finished card folds away in place (`cardGone`), the cards below close up. Never read `window.scrollY`
 for the cockpit page. Cockpit build cortex-v100. Regress case: "an action on a card keeps the page where it is...".
 
+The "Calls and WhatsApps today" card (`touch.fire`, items carry `deal_id`) has a **Deal** button on every line beside
+WhatsApp and Call, opening the opportunity so the call can be logged as a note (owner, 1 Dec 2026; the deal name
+under each line also opens it, now underlined). Cockpit build cortex-v101.
+
 ## Every deck PDF has its Google Slides twin (owner, 23 Nov 2026)
 
 "All of our PDFs should have an accompanying Google Slides presentation to go with them." `cortex/slides.py`:

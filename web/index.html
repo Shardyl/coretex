@@ -357,7 +357,7 @@ textarea{min-height:120px;resize:vertical;line-height:1.5}
 // THE APP KNOWS ITS OWN VERSION (14 Oct 2026). An open app runs the code it loaded; after a deploy it must reload,
 // never post an old form to a server that has moved on (Gino's old create form had no contact fields). Keep equal to
 // sw.js CACHE; the server reads this line and refuses writes from any other build.
-const APP_BUILD = 'cortex-v100';
+const APP_BUILD = 'cortex-v101';
 const API = localStorage.getItem('cortex_api') || (location.hostname.match(/^(localhost|127|192|file)/)||location.protocol==='file:' ? '' : '');
 let token = localStorage.getItem('cortex_token') || '';
 let tab = 'talk', companies = [], skills = {}, demo = false;
@@ -1951,9 +1951,9 @@ function infoCard(t){
   const details=grouped?`
     ${(isDigest&&items.length<4)?'':`<div class="row" style="margin-top:7px"><button class="btn sm" onclick="document.getElementById('${did}').classList.toggle('hidden')">${ic('grid',14)} Show the ${items.length}</button></div>`}
     <div id="${did}" class="${(isDigest&&items.length<4)?'':'hidden'}" style="margin-top:8px;display:flex;flex-direction:column;gap:7px">
-      ${items.slice().reverse().map(it=>`<div ${it.email?`onclick="inboxContact('${esc(it.email)}')" style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;padding:2px 0"`:'style="display:flex;align-items:center;gap:8px;font-size:13px"'} title="${it.email?'Open this contact in the CRM':''}">
+      ${items.slice().reverse().map(it=>`<div ${it.email?`onclick="inboxContact('${esc(it.email)}')" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;cursor:pointer;padding:2px 0"`:'style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;padding:2px 0"'} title="${it.email?'Open this contact in the CRM':''}">
         <span class="chip" style="opacity:.85">${esc(it.cat||'')}</span>
-        <span style="flex:1;min-width:0"><b>${esc(it.name||it.email||'')}</b>${(it.email&&it.name)?` <span style="color:var(--mut)">${esc(it.email)}</span>`:''}${it.deal?`<div class="csub" style="cursor:pointer" onclick="event.stopPropagation();go('crm');setTimeout(()=>openProject(${+it.deal_id}),50)">${esc(it.deal)}</div>`:''}</span>${it.wa?`<a class="btn sm" href="${esc(it.wa)}" target="_blank" onclick="event.stopPropagation()">WhatsApp</a>`:''}${it.tel?`<a class="btn sm" href="${esc(it.tel)}" onclick="event.stopPropagation()">Call</a>`:''}${it.email?ic('arrow',13):''}</div>`).join('')}
+        <span style="flex:1 1 200px;min-width:0"><b>${esc(it.name||it.email||'')}</b>${(it.email&&it.name)?` <span style="color:var(--mut)">${esc(it.email)}</span>`:''}${it.deal?`<div class="csub" style="cursor:pointer;text-decoration:underline;text-underline-offset:2px" onclick="event.stopPropagation();go('crm');setTimeout(()=>openProject(${+it.deal_id}),50)">${esc(it.deal)}</div>`:''}</span>${(it.deal_id||it.wa||it.tel)?`<span style="display:flex;gap:6px;flex:none;margin-left:auto">`:''}${it.deal_id?`<button class="btn sm" title="Open the opportunity to update it" onclick="event.stopPropagation();go('crm');setTimeout(()=>openProject(${+it.deal_id}),50)">${ic('arrow',13)} Deal</button>`:''}${it.wa?`<a class="btn sm" href="${esc(it.wa)}" target="_blank" onclick="event.stopPropagation()">WhatsApp</a>`:''}${it.tel?`<a class="btn sm" href="${esc(it.tel)}" onclick="event.stopPropagation()">Call</a>`:''}${(it.deal_id||it.wa||it.tel)?`</span>`:''}${it.email?ic('arrow',13):''}</div>`).join('')}
     </div>`:'';
   return `<div class="card" id="n${t.id}" style="border-left:3px solid var(--accent)">
     <div class="meta">${coChip}<span class="chip">${esc(t.category==='todo'?'To do':(t.category||'update'))}</span>${cnt}<span style="margin-left:auto;color:var(--mut)">${timeTag(t.ts)}</span></div>

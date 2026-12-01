@@ -1553,6 +1553,11 @@ def _cases():
                 and "cardGone(card); render();" in ni and "cardGone(card)" in dn
                 and "dealNotInterested(${p.id},this)" in web and "dealNotInterested(${+t.target_id},this)" in web
                 and "if(card) card.remove();" not in body("async function act("))
+    case("every line on the calls card has a Deal button that opens its opportunity",
+         "owner 1 Dec: 'include a link to the deal so that I can click through and update it'",
+         lambda: "Open the opportunity to update it" in open(os.path.join(os.path.dirname(__file__), "..", "..", "web",
+                                                                           "index.html"), encoding="utf-8").read()
+         and '"deal_id": deal_id' in inspect.getsource(__import__("cortex.touch", fromlist=["x"]).fire))
     case("an action on a card keeps the page where it is: the card folds away, the list refreshes without a jump",
          "owner 27 Nov: 'I don't want it to refresh the page and go all the way to the top again'", _keeps_place)
 
