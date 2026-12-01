@@ -5048,3 +5048,8 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
   without it (`_OPTOUT_LINE`); a reply that is ONLY out/stop/unsubscribe/remove me/not interested is marked Not
   interested by code (`is_optout`), before Haiku. A rebuilt draft takes the card's name in Instantly (card 2069
   renamed "Sensa AI commercials to Dubai marketing and brand managers, Dec 2026").
+- **Anyone we have dealt with is never cold-emailed (owner, 1 Dec 2026).** `_where` also drops `NOT_COLD_CLASSES`
+  (past_client, past_opportunity, lead, partner, support, client, press + the never-market set), `quote_sent`,
+  ANY deal by person or organisation (Lost and Rejected included), and any `TALKED_EVENTS` in history
+  (inbound_email, email_sent, reply_sent, scrape_merge, WhatsApp, enquiry, meeting notes, registration...).
+  Card 2069: 1,127 -> 1,099.
