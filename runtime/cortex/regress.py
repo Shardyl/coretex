@@ -3534,7 +3534,9 @@ def _cases():
                 bad += 1
         chase_free = not any(_in._CHASE.search(x) for x in (
             "A short call to show you how.", "Here is what Lavazza did with one product shot.",
-            "If this is definitely not of interest, just reply \"out\" and we will not message you again."))
+            "If this is definitely not of interest, just reply \"out\" and we will not message you again.")) and all(
+            _in._CHASE.search(x) for x in ("Still worth a look", "Here is one more reference either way",
+                                           "Just following up on my note", "Circling back on this"))
         optout = (all(_in.is_optout(x) for x in ("out", "Out.", "OUT", " out ", "Stop", "unsubscribe", "remove me",
                                                  "Please remove me!", "not interested"))
                   is False)   # "Please remove me!" is a sentence: the model judges it, the code only takes the bare word

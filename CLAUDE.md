@@ -5078,3 +5078,22 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
   signature block (SIGN-OFF rule, skill 120, backup `skill120_rules:backup-2026-12-01-signoff`); the opt-out line is
   the LAST line, after the name (universal rule updated, backup `...-optout-bottom`; `parse_sequence` refuses it
   anywhere else).
+- **Every email is a fresh email (owner, 1 Dec 2026: "the ones that keep following up are annoying").** Each step
+  has its OWN subject (never empty, never "Re:"), so it lands as a new email, and never refers back to an earlier
+  one. `parse_sequence` refuses an empty or Re: subject and anything `_CHASE` matches ("following up", "my note last
+  week", "circling back", "still worth", "one more reference", "last note"...). The contract and the skill 120
+  CADENCE rule say the same (backup `skill120_rules:backup-2026-12-01-fresh`).
+- **Anyone who ever replied is out of every cold carve.** The 04:00 sync files a reply in the LEAD status
+  ("Completed | Reply received"), not the interest status, so 135 Sensa repliers (30 of them "out") still counted
+  as cold. `_where` now checks both. The 135 were read and filed once (1 Dec): 63 Not interested, 50 Engaged
+  (tag "Instantly engaged"), the rest replied with text Instantly no longer holds; each carries an `instantly_reply`
+  event dated with their reply. Tagging old repliers engaged sends nothing: `engaged_tick` only chases after a
+  Cortex send.
+- **One campaign can combine lists.** `audience.campaign_name` takes an array; people on those lists are not
+  "active elsewhere" even when the CRM still says Active, but `stale_lists()` checks Instantly LIVE (plan and
+  launch) and refuses a list whose campaign is running or paused. "Sensa Agencies Decision Makers" had been deleted
+  in Instantly while 682 people still showed Active. Card 2069 = Dubai Marketing Managers + Sensa Agencies Decision
+  Makers, 5,098 people, written for brand marketers and agency heads alike (skill 120 WHO A CAMPAIGN SPEAKS TO).
+- **Where the Sensa CRM came from (1 Dec 2026):** 15,204 rows: 5,618 Instantly Super Search, 5,011 the June 2026
+  mailbox scrape, 3,864 no source (same June import, 3,661 with correspondence history), ~650 inbound/WhatsApp/site.
+  Only the Super Search rows are a cold pool; the rest are people we have dealt with.

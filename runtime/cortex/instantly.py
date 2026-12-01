@@ -490,7 +490,9 @@ def plan_campaign(company: dict, name: str, spec: dict, media_ids=None, notes: s
 _CHASE = re.compile(r"\b(?:follow(?:ing)?[- ]up|circling back|circle back|bumping|as (?:I|we) mentioned|"
                     r"(?:my|our) (?:last|previous|earlier|recent) (?:email|note|message|mail)|"
                     r"(?:last|previous|earlier) (?:email|note|message)|in case (?:you|it) missed|"
-                    r"did ?n[o']?t hear back|have ?n[o']?t heard back|check(?:ing)? in again|resending|re-sharing)\b",
+                    r"did ?n[o']?t hear back|have ?n[o']?t heard back|check(?:ing)? in again|resending|re-sharing|"
+                    # card 2069's first fresh redraft still said these (owner, 1 Dec 2026)
+                    r"still worth|one (?:more|last|final) (?:reference|example|film|look|note|try)|last note)\b",
                     re.I)
 _STEP = re.compile(r"^\s*EMAIL\s+(\d+)\s*\|\s*DAY\s+(\d+)\s*$", re.I | re.M)
 
