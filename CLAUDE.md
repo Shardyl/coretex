@@ -5032,3 +5032,13 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
   rule "ONE FILM PER EMAIL" on skill 120 (backup `skill120_rules:backup-2026-12-01-films`); Campaign B order =
   Atlantis 343, DSO 344, Lavazza 334, Chair 329. Talk `cold_campaign(card_id, media_ids)` swaps an open card's
   films (`set_films`) and redrafts.
+- **Merge fields: no name means no name, never a blank (owner, 1 Dec 2026: "Hello company name" not inserted).**
+  Instantly leaves {{firstName}}/{{companyName}} EMPTY when a lead has no value. A Cortex sequence may use ONLY
+  {{greeting}} (first line of every body) and {{companyRef}} (mid-sentence), computed per lead by `lead_vars`
+  from `clean_first`/`clean_company` ("Dr. Swetha" -> Swetha, "Sales1"/"M" -> none, "X L.l.c" -> X, a domain ->
+  none): "Hello Sam," or "Hello,"; the company or "your team". `parse_sequence` refuses any other tag, a tag in a
+  subject, or a body not opening with {{greeting}}. Launch (on a thread, `launch_bg`) uploads with those fields,
+  then walks EVERY lead in the campaign: a lead not in the carve is DELETED from Instantly (suppressed people
+  left in a draft; stays in the CRM), a lead missing a field is PATCHed (CRM value, else Instantly's own,
+  cleaned), and it re-reads them all and does NOT activate if any lead lacks a field. Rule on skill 120
+  (backup `skill120_rules:backup-2026-12-01-merge`).

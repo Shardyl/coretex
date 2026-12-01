@@ -580,6 +580,12 @@ def launch(task: dict, company: dict, actor: str = "owner") -> dict:
             removed += 1
             continue
         pay = ld.get("payload") or {}
+        # the CRM is blank but Instantly's own record has it (Super Search data): use theirs, cleaned the same way
+        alt = lead_vars(pay.get("firstName"), pay.get("companyName"))
+        if want[em]["greeting"] == "Hello," and alt["greeting"] != "Hello,":
+            want[em]["greeting"] = alt["greeting"]
+        if want[em]["companyRef"] == "your team" and alt["companyRef"] != "your team":
+            want[em]["companyRef"] = alt["companyRef"]
         if any(pay.get(k) != v for k, v in want[em].items()):
             api("PATCH", f"/leads/{ld['id']}", {"custom_variables": want[em]})   # merges; other fields kept
             fixed += 1
