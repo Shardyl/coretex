@@ -3499,12 +3499,12 @@ def _cases():
                 "EMAIL 2 | DAY 3\nSUBJECT: A launch film in a week\nBODY:\n{{greeting}}\n\nA different film." + out
                 + "\n\nEMAIL 3 | DAY 7\nSUBJECT: Coffee, shot without a camera\nBODY:\n{{greeting}}\n\nAnother.\n\n"
                 "Not for you? Reply with 'out' and that is the last you hear from us.\n\n"
-                "EMAIL 4 | DAY 11\nSUBJECT: Last note\nBODY:\n{{greeting}}\n\nA product story." + out)
+                "EMAIL 4 | DAY 11\nSUBJECT: One chair, three ways\nBODY:\n{{greeting}}\n\nA product story." + out)
         st = _in.parse_sequence(card)
         seq = _in.build_sequence(st)[0]["steps"]
         html = seq[0]["variants"][0]["body"]
         ok = ([s["day"] for s in st] == [0, 3, 7, 11] and st[1]["subject"] == "A launch film in a week"
-              and st[3]["subject"] == "Last note"
+              and st[3]["subject"] == "One chair, three ways"
               and [s["delay"] for s in seq] == [3, 4, 4, 1]
               and '<a href="https://www.youtube.com/watch?v=abc123def45">' in html and "{{greeting}}" in html
               and "<div><br /></div>" in html)
