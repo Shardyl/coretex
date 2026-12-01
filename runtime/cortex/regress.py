@@ -3538,6 +3538,30 @@ def _cases():
     case("no first name means no name in the greeting, no company means no company: never a blank merge field",
          "owner, 1 Dec 2026 ('Hello company name' not inserted; Dubai MM draft data)", _instantly_vars)
 
+    def _instantly_reply_flow():
+        from . import crm as _crm, instantly as _in
+        rc = inspect.getsource(_in._reply_card)
+        hd = inspect.getsource(_in._handle)
+        return ('"email_reply"' in rc and "from_email" in rc and '"msg_id"' in rc and "references" in rc
+                and "ENGAGED_TAG" in hd and '"inbound_email"' in hd and "instantly_reply\"" not in rc
+                and "ENGAGED_TAG" in inspect.getsource(_crm.auto_opportunity)
+                and "engaged_tick()" in inspect.getsource(_in.tick)
+                and "next_meeting_with" in inspect.getsource(_in.engaged_tick)
+                and '"followup": "chase"' in inspect.getsource(_in.engaged_tick))
+    case("a cold reply comes back as an email card from our own address on their thread, tagged Instantly engaged, "
+         "with no opportunity until a call or a real need; quiet engaged contacts get follow-up cards",
+         "owner, 1 Dec 2026 (reply flow)", _instantly_reply_flow)
+
+    def _instantly_real_need():
+        from . import instantly as _in
+        no = ["Looks great, send me more info.", "Thanks, not right now but maybe later in the year.",
+              "Nice work. Who else have you done this for?"]
+        yes = ["We have a product launch in March, budget around AED 40k. Can we talk Thursday?",
+               "Yes, happy to have a call next week. We need a 30 second film for our new store opening."]
+        return not any(_in.real_need(t)["real"] for t in no) and all(_in.real_need(t)["real"] for t in yes)
+    case("interest alone is not an opportunity; a brief, budget, date or a call is", "owner, 1 Dec 2026 (reply flow)",
+         _instantly_real_need, model=True)
+
     def _instantly_gates():
         from . import engine as _en
         return (_en.kind_class("instantly_campaign") == "outward" and _en.kind_class("instantly_reply") == "outward"

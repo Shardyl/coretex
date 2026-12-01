@@ -771,7 +771,9 @@ def _handle(co: dict, e: dict, lead: str) -> str:
                              category="crm", company_id=co["id"], dedup_key=f"instantly_no:{co['id']}:{day}",
                              item={"email": lead, "name": name, "text": text[:160]})
         return "not_interested"
-    # a person who wants something: they are a contact now, Engaged, and a reply is drafted
+    # A PERSON WHO WANTS SOMETHING (owner, 1 Dec 2026): a contact now, tagged "Instantly engaged", stage Engaged,
+    # NO opportunity yet (one is made when there is a real need or a booked call, see `engaged_tick` and
+    # crm.auto_opportunity), and the reply is drafted from OUR OWN address so the conversation moves to the real inbox
     exists = db.one("select id, stage from crm_master where lower(email)=%s", (lead,))
     if not exists:
         crm.add_inbound_contact({"email": lead, "name": name}, company=co["slug"], classification="lead",
@@ -779,52 +781,170 @@ def _handle(co: dict, e: dict, lead: str) -> str:
     else:
         db.execute("update crm_master set stage='Engaged', updated_at=now() where id=%s and "
                    "coalesce(stage,'') in ('', 'Cold', 'Contacted')", (exists["id"],))
-    db.execute("update crm_master set instantly_interest_status='Reply received', updated_at=now() "
-               "where lower(email)=%s", (lead,))
-    crm.log_event(lead, "instantly_reply", f"Replied to '{camp}' ({v['verdict']}): {text[:600]}", co["slug"])
+    db.execute("update crm_master set instantly_interest_status='Reply received', "
+               "tags = case when coalesce(tags,'[]'::jsonb) ? %s then tags else coalesce(tags,'[]'::jsonb) || %s::jsonb end, "
+               "updated_at=now() where lower(email)=%s", (ENGAGED_TAG, json.dumps([ENGAGED_TAG]), lead))
+    # logged as an inbound email: every "who spoke last" check in Cortex (gate.py) reads that event
+    crm.log_event(lead, "inbound_email", f"Replied to the cold campaign '{camp}' ({v['verdict']}): {text[:600]}",
+                  co["slug"])
     tid = _reply_card(co, e, lead, name, subj, text, camp, v)
     db.execute("update instantly_replies set verdict=%s, task_id=%s where id=%s", (v["verdict"], tid, e["id"]))
     return "cards"
 
 
-def _reply_card(co: dict, e: dict, lead: str, name: str, subj: str, text: str, camp: str, v: dict) -> int:
+ENGAGED_TAG = "Instantly engaged"
+
+
+def _reply_from(co: dict) -> str:
+    c, prof = cfg(co["id"]), profile.get(co["id"]) or {}
+    return (c.get("reply_from") or prof.get("reply_from") or "").strip()
+
+
+def _reply_card(co: dict, e: dict, lead: str, name: str, subj: str, text: str, camp: str, v: dict):
+    """An ordinary email card FROM OUR OWN ADDRESS, answering their message by its Message-Id (owner, 1 Dec 2026: "a
+    card will come on Cortex from myself, my actual email address"). Their mail client threads it under the cold
+    email; the outreach mailbox drops out; from here Cortex's normal email handling carries the conversation."""
     skill = store.get_skill_by_key(co["id"], SKILL_KEY)
     acct = e.get("eaccount") or ""
-    sender = ""
-    try:
-        a = api("GET", f"/accounts/{urllib.request.quote(acct)}")
-        sender = f"{a.get('first_name') or ''} {a.get('last_name') or ''}".strip()
-    except Exception:  # noqa: BLE001
-        pass
-    hist = []
-    for m in sorted(thread(lead), key=lambda x: x.get("timestamp_email") or "")[-8:]:
+    frm = _reply_from(co)
+    if not name:
+        r = db.one("select first_name, last_name from crm_master where lower(email)=%s", (lead,)) or {}
+        name = " ".join(x for x in (r.get("first_name"), r.get("last_name")) if x).strip()
+    hist, ids = [], []
+    for m in sorted(thread(lead), key=lambda x: x.get("timestamp_email") or ""):
+        if m.get("message_id"):
+            ids.append(m["message_id"])
         who = "THEM" if (m.get("from_address_email") or "").lower() == lead else "US"
         hist.append(f"[{(m.get('timestamp_email') or '')[:10]}] {who}: {strip_quoted(_text(m))[:1200]}")
+    if e.get("message_id") and e["message_id"] not in ids:
+        ids.append(e["message_id"])
     prof = profile.get(co["id"]) or {}
     brief = "\n\n".join(x for x in [
-        f"A prospect replied to our cold email campaign '{camp}'. Write our reply to them, in this same thread.",
-        f"YOU ARE WRITING AS {sender}, from the outreach mailbox {acct}. First person, sign off as {sender}."
-        if sender else "",
-        "THE CONVERSATION SO FAR (oldest first):\n" + "\n\n".join(hist) if hist else "",
-        f"THEIR REPLY (answer exactly this):\n{text[:4000]}",
-        f"Cortex read it as: {v['verdict']} ({v['why']}).",
+        f"A prospect replied to our cold email campaign '{camp}'. Write our reply to them.",
+        f"The campaign went out from our outreach mailbox {acct} under your name; this reply goes from your own "
+        "address and continues the same conversation. Write as the same person, naturally; never mention a change "
+        "of address or mailbox.",
+        "THE CONVERSATION SO FAR (oldest first):\n" + "\n\n".join(hist[-8:]) if hist else "",
+        f"Cortex read their reply as: {v['verdict']} ({v['why']}).",
         f"BOOKING LINK (the only one you may use): {prof.get('meeting_link')}" if prof.get("meeting_link") else "",
-        "Follow this skill's standing rules: the goal is a booked call, no prices, never anything free. "
-        "Write only the email body (greeting to sign-off), plain text."] if x)
-    rq = {"brief": brief, "system_note": f"Reply on an Instantly cold thread from {acct}.",
+        "Follow this skill's standing rules: the goal is a booked call, no prices, never anything free."] if x)
+    rq = {"brief": brief, "system_note": f"First reply to a cold campaign reply ('{camp}', from {acct}).",
           "inquiry": {"email": lead, "name": name, "subject": subj, "message": text[:6000]},
+          "thread": {"id": "", "msg_id": e.get("message_id") or "", "references": " ".join(ids[-10:])},
           "instantly": {"reply_to_uuid": e["id"], "eaccount": acct, "subject": subj, "campaign": camp,
                         "campaign_id": e.get("campaign_id"), "thread_id": e.get("thread_id")}}
-    # ONE OPEN CARD PER PROSPECT: a second message folds into the waiting card and it is redrafted
-    open_ = db.one("select id from tasks where kind='instantly_reply' and company_id=%s and "
-                   "lower(request->'inquiry'->>'email')=%s and status in ('new','drafting','awaiting_approval',"
-                   "'awaiting_correction') order by id desc limit 1", (co["id"], lead))
-    if open_:
-        store.update_task(open_["id"], request=rq, status="new")
-        return open_["id"]
-    t = store.create_task(co["id"], skill["id"], "instantly_reply", rq)
-    store.update_task(t["id"], title=f"Cold reply: {name or lead} ({camp})"[:200])
-    return t["id"]
+    if frm:
+        rq["from_email"] = frm
+    t = store.create_card(co["id"], skill["id"], "email_reply", rq, contact=lead)
+    if t:
+        store.update_task(t["id"], title=f"Cold campaign reply: {name or lead} ({camp})"[:200])
+    return (t or {}).get("id")
+
+
+# ---------------------------------------------------------------- the engaged follow-up track
+
+def _real_need_sys() -> str:
+    return ("A prospect who answered our cold email wrote the message below. Is there a REAL piece of work on the table "
+            "right now: they describe a project or brief, name a budget, a date or deadline, a specific film or job, or "
+            "they ask for or agree to a call or meeting? Interest alone ('looks great', 'send more info', 'maybe later') "
+            "is NOT. JSON {\"real\": true|false, \"why\": a few words}.")
+
+
+def real_need(text: str) -> dict:
+    from . import provider
+    if not (text or "").strip():
+        return {"real": False, "why": "no message"}
+    out = provider.think_json(_real_need_sys(), (text or "")[:3000], model=provider.MODEL_ROUTER, max_tokens=80,
+                              purpose="instantly:real_need")
+    return {"real": bool(out.get("real")), "why": str(out.get("why") or "")[:160]}
+
+
+def is_engaged(email: str) -> bool:
+    r = db.one("select 1 from crm_master where lower(email)=lower(%s) and coalesce(tags,'[]'::jsonb) ? %s",
+               ((email or "").strip(), ENGAGED_TAG))
+    return bool(r)
+
+
+def make_opportunity(co: dict, email: str, why: str) -> dict | None:
+    """The engaged contact becomes an opportunity (a booked call, or a real need in their words)."""
+    from . import crm, notifications
+    try:
+        p = crm.qualify_opportunity(email, co["slug"])
+    except Exception as e:  # noqa: BLE001 (a duplicate deal: one exists, nothing to do)
+        print(f"[instantly] opportunity for {email}: {type(e).__name__}: {e}", flush=True)
+        return None
+    if p:
+        crm.log_event(email, "deal_created", f"Opportunity from the cold campaign: {why}", co["slug"])
+        notifications.notify(f"New opportunity from a cold reply: {email}", why, category="lead", company_id=co["id"],
+                             target_type="deal", target_id=str(p.get("id")), dedup_key=f"instantly_opp:{email}")
+    return p
+
+
+_LAST_ENGAGED = {"at": 0.0}
+
+
+def engaged_tick(min_gap: float = 3600) -> dict:
+    """Hourly. For every "Instantly engaged" contact with no opportunity: a booked call makes one; otherwise, once we
+    have replied and they have gone quiet, the next follow-up email is drafted as a card from our own address on
+    the profile's `instantly.engaged_cadence` (days after our last email; owner, 1 Dec 2026). The contact gate
+    (gate.py) still decides: they wrote last, we wrote recently, a meeting is booked -> nothing is drafted."""
+    if time.time() - _LAST_ENGAGED["at"] < min_gap:
+        return {}
+    _LAST_ENGAGED["at"] = time.time()
+    out = {"opportunities": 0, "followups": 0}
+    for co in db.query("select c.id, c.slug, c.name from companies c join company_profiles p on p.company_id=c.id "
+                       "where (p.data->'instantly'->>'replies')::bool is true"):
+        c = cfg(co["id"])
+        cadence = [int(x) for x in (c.get("engaged_cadence") or [3, 7, 7, 7, 30, 30])]
+        skill = store.get_skill_by_key(co["id"], SKILL_KEY)
+        rows = db.query("select email, first_name, last_name, history from crm_master m where "
+                        "coalesce(m.tags,'[]'::jsonb) ? %s and m.organisation ilike %s and coalesce(m.stage,'') = 'Engaged' "
+                        "and not exists (select 1 from crm_projects p where p.stage <> all(%s) and "
+                        "(lower(p.contact_email)=lower(m.email) or p.contacts @> jsonb_build_array(jsonb_build_object('email', m.email))))",
+                        (ENGAGED_TAG, f"%{c.get('crm_label') or co['name'].split()[0]}%", ["Lost", "Rejected"]))
+        for r in rows:
+            em = r["email"].lower()
+            try:
+                from . import calendar as _cal
+                if _cal.next_meeting_with(em):
+                    if make_opportunity(co, em, "a call is booked with them"):
+                        out["opportunities"] += 1
+                    continue
+            except Exception:  # noqa: BLE001
+                pass
+            if db.one("select 1 from tasks where company_id=%s and kind in ('email_reply','email_draft') and status in "
+                      "('new','queued','drafting','awaiting_approval','awaiting_correction','sending','scheduled') and "
+                      "lower(request->'inquiry'->>'email')=%s limit 1", (co["id"], em)):
+                continue
+            hist = r.get("history") if isinstance(r.get("history"), list) else []
+            last_in = max((h.get("ts") or "" for h in hist if h.get("event") in ("inbound_email", "enquiry")), default="")
+            sends = [str(x["at"].isoformat()) for x in db.query(
+                "select d.created_at at from decisions d join tasks t on t.id=d.task_id where d.action='send' and "
+                "lower(t.request->'inquiry'->>'email')=%s order by 1", (em,))]
+            after = [s for s in sends if s[:19] > last_in[:19]]
+            if not after:      # we have not answered their last message yet: that card is the job, not a chase
+                continue
+            step = len(after) - 1
+            if step >= len(cadence):
+                continue       # the track has run its course; they stay Engaged and tagged for the newsletter/nurture
+            last_out = datetime.fromisoformat(after[-1])
+            if datetime.now(timezone.utc) - last_out < timedelta(days=cadence[step]):
+                continue
+            name = " ".join(x for x in (r.get("first_name"), r.get("last_name")) if x).strip()
+            rq = {"brief": f"Engaged follow-up {step + 1} of {len(cadence)} to someone who answered our cold email and "
+                           "has gone quiet since our last email. Short, warm, one reason to talk, the goal is a "
+                           "booked call. Follow this skill's standing rules.",
+                  "inquiry": {"name": name, "email": em, "message": ""}, "followup": "chase",
+                  "system_note": "Automated follow-up on the Instantly engaged track; they have not replied to our "
+                                 "last message.", "engaged_step": step + 1}
+            frm = _reply_from(co)
+            if frm:
+                rq["from_email"] = frm
+            t = store.create_card(co["id"], skill["id"], "email_reply", rq, contact=em)
+            if t:
+                store.update_task(t["id"], title=f"Engaged follow-up {step + 1}: {name or em}"[:200])
+                out["followups"] += 1
+    return out
 
 
 def reply_envelope(task: dict, company: dict) -> dict:
@@ -923,8 +1043,12 @@ _LAST_WATCH = {"at": 0.0}
 
 
 def tick() -> None:
-    """Engine loop hook: replies every 5 minutes, the credit watch twice a day."""
+    """Engine loop hook: replies every 5 minutes, the engaged track hourly, the credit watch twice a day."""
     poll_replies()
+    try:
+        engaged_tick()
+    except Exception as e:  # noqa: BLE001
+        print(f"[instantly] engaged_tick: {type(e).__name__}: {e}", flush=True)
     if time.time() - _LAST_WATCH["at"] > 43200:
         _LAST_WATCH["at"] = time.time()
         credit_watch()

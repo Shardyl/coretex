@@ -1838,6 +1838,18 @@ def auto_opportunity(email: str, company_slug: str, sug: dict | None, inq: dict 
     c = db.one("select * from crm_master where lower(email)=lower(%s)", (email,))
     if not c:
         return None
+    # A COLD-CAMPAIGN REPLY IS NOT YET AN OPPORTUNITY (owner, 1 Dec 2026: "usually there wouldn't be an opportunity
+    # right then and there"). An "Instantly engaged" contact becomes one only when their words show a real need (a
+    # brief, budget, date, a specific job, a call), when a call is booked (instantly.engaged_tick), or by hand.
+    try:
+        from . import instantly as _inst
+        if _inst.ENGAGED_TAG in (c.get("tags") or []):
+            _need = _inst.real_need((inq or {}).get("message") or (inq or {}).get("body") or "")
+            if not _need["real"]:
+                log_event(email, "not_yet_opportunity", f"Engaged, no opportunity yet: {_need['why']}", company_slug)
+                return None
+    except Exception as _ie:  # noqa: BLE001 - on any doubt, the old behaviour
+        print(f"[auto_opportunity] engaged check: {type(_ie).__name__}: {_ie}", flush=True)
     org = _require_business(company_slug)
     open_deal = db.one(
         "select id, value from crm_projects where company=%s and stage not in (%s,%s,'Won') and "
