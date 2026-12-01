@@ -545,7 +545,9 @@ def launch(task: dict, company: dict, actor: str = "owner") -> dict:
         cur = api("GET", f"/campaigns/{target}")
         if cur.get("status") not in (0, None):
             raise RuntimeError(f"Instantly campaign '{cur.get('name')}' is no longer a draft")
-        body["name"] = cur.get("name") or body["name"]
+        # the card's name wins: it says who the campaign goes to (owner, 1 Dec 2026); the draft's old name is only
+        # how its leads were found
+        body["name"] = ic.get("name") or cur.get("name") or body["name"]
         camp = api("PATCH", f"/campaigns/{target}", body)
         cid = target
     else:
