@@ -1553,6 +1553,15 @@ def _cases():
                 and "cardGone(card); render();" in ni and "cardGone(card)" in dn
                 and "dealNotInterested(${p.id},this)" in web and "dealNotInterested(${+t.target_id},this)" in web
                 and "if(card) card.remove();" not in body("async function act("))
+    def _deal_sheet():
+        web = open(os.path.join(os.path.dirname(__file__), "..", "..", "web", "index.html"), encoding="utf-8").read()
+        return ("function openDeal(" in web and "function closeDealSheet(" in web and "viewStash" in web
+                and "addEventListener('popstate'" in web and 'onclick="dealBack()" aria-label="Back"' in web
+                and "if(tab==='deal')" in web
+                and "go('crm');setTimeout(()=>openProject(" not in web)   # no deal link leaves the card's tab any more
+    case("a deal opened from the Inbox or Calendar opens over it; Back returns to the same card",
+         "owner 1 Dec: 'open in a new page so that I can just go there and deal with it and still stay on the same card'",
+         _deal_sheet)
     case("every line on the calls card has a Deal button that opens its opportunity",
          "owner 1 Dec: 'include a link to the deal so that I can click through and update it'",
          lambda: "Open the opportunity to update it" in open(os.path.join(os.path.dirname(__file__), "..", "..", "web",

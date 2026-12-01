@@ -357,7 +357,7 @@ textarea{min-height:120px;resize:vertical;line-height:1.5}
 // THE APP KNOWS ITS OWN VERSION (14 Oct 2026). An open app runs the code it loaded; after a deploy it must reload,
 // never post an old form to a server that has moved on (Gino's old create form had no contact fields). Keep equal to
 // sw.js CACHE; the server reads this line and refuses writes from any other build.
-const APP_BUILD = 'cortex-v101';
+const APP_BUILD = 'cortex-v102';
 const API = localStorage.getItem('cortex_api') || (location.hostname.match(/^(localhost|127|192|file)/)||location.protocol==='file:' ? '' : '');
 let token = localStorage.getItem('cortex_token') || '';
 let tab = 'talk', companies = [], skills = {}, demo = false;
@@ -608,8 +608,52 @@ async function refreshBadge(){
 }
 
 // ---- nav ----
-function go(t){ if(t!=='talk'&&freeOn) freeStop(); tab=t;
+function go(t){ if(t!=='talk'&&freeOn) freeStop();
+  if(DEAL_SHEET){ if(t===DEAL_SHEET.tab){ closeDealSheet(); return; } leaveDealSheet(); }
+  tab=t;
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t)); render(); syncWake(); }
+
+// ---- deal sheet (owner, 1 Dec 2026: "open in a new page so that I can ... still stay on the same card") ----
+// A deal opened from the Inbox, the Calendar or Talk opens OVER that tab: the tab's page is kept as it is (hidden, not
+// redrawn), the deal is drawn in its place, and Back (the deal's back arrow, the phone's back button, or tapping the
+// same tab) puts the tab back exactly where it was, then refreshes it quietly. Every deal-page function keeps working
+// unchanged because the sheet IS #view while it is open; the kept page waits as #viewStash. From the CRM tab a deal
+// opens normally. A real new browser page would leave the installed app (and its PIN) on a phone.
+let DEAL_SHEET=null, IGNORE_POP=false;
+function openDeal(id){
+  id=+id; if(!id) return;
+  if(DEAL_SHEET){ DEAL_SHEET.id=id; return openProject(id); }
+  if(tab==='crm') return openProject(id);
+  const sc=pageScroller(), v=document.getElementById('view');
+  DEAL_SHEET={id, tab, y:sc.scrollTop||0, pushed:false};
+  v.id='viewStash'; v.style.display='none';
+  const s=document.createElement('div'); s.id='view'; s.dataset.sheet='1';
+  v.parentNode.insertBefore(s, v.nextSibling);
+  tab='deal';
+  try{ history.pushState({dealSheet:id},''); DEAL_SHEET.pushed=true; }catch(e){}
+  sc.scrollTop=0;
+  return openProject(id);
+}
+function closeDealSheet(fromPop){
+  if(!DEAL_SHEET) return false;
+  const ds=DEAL_SHEET; DEAL_SHEET=null;
+  const sheet=document.getElementById('view'), kept=document.getElementById('viewStash');
+  if(kept){ if(sheet) sheet.remove(); kept.id='view'; kept.style.display=''; }
+  tab=ds.tab;
+  pageScroller().scrollTop=ds.y;
+  requestAnimationFrame(()=>{ pageScroller().scrollTop=ds.y; render(); });   // render() keeps the place
+  if(ds.pushed && !fromPop){ IGNORE_POP=true; try{ history.back(); }catch(e){ IGNORE_POP=false; } }
+  return true;
+}
+function leaveDealSheet(){   // going to another tab from the sheet: the kept page is let go, the sheet becomes the view
+  if(!DEAL_SHEET) return;
+  const ds=DEAL_SHEET; DEAL_SHEET=null;
+  const kept=document.getElementById('viewStash'); if(kept) kept.remove();
+  const v=document.getElementById('view'); if(v) delete v.dataset.sheet;
+  if(ds.pushed){ IGNORE_POP=true; try{ history.back(); }catch(e){ IGNORE_POP=false; } }
+}
+function dealBack(){ if(!closeDealSheet()) go('crm'); }
+window.addEventListener('popstate',()=>{ if(IGNORE_POP){ IGNORE_POP=false; return; } if(DEAL_SHEET) closeDealSheet(true); });
 function inboxContact(email){ if(!email) return; tab='crm'; crmView='contacts';
   try{ localStorage.setItem('cortex_crm2','contacts'); }catch(e){}
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t==='crm'));
@@ -797,6 +841,7 @@ async function render(){
   const _ev=['wheel','touchmove','keydown'];
   if(_y>0){ v.style.minHeight=v.offsetHeight+'px'; _ev.forEach(e=>window.addEventListener(e,_mark,{passive:true})); }
   try{
+    if(tab==='deal')  return await openProject(DEAL_SHEET?DEAL_SHEET.id:0);   // a refresh inside the deal sheet
     if(tab==='talk')  return await renderChat(v);
     if(tab==='inbox') return await renderInbox(v);
     if(tab==='crm')   return await renderCRM(v);
@@ -1270,7 +1315,7 @@ async function openProject(id){
   const money=n=>Math.round(n||0).toLocaleString(); const hist=(p.history||[]);
   const forecast=FORECAST_STAGES.includes(p.stage);
   const fld=(ic_,t)=>t?`<div class="dfld">${ic(ic_,15)} ${esc(t)}</div>`:'';
-  v.innerHTML=`<div class="qhead"><button class="iconbtn sm" onclick="go('crm')" aria-label="Back">${ic('back',18)}</button><b>${forecast?'Opportunity':'Project'}</b>
+  v.innerHTML=`<div class="qhead"><button class="iconbtn sm" onclick="dealBack()" aria-label="Back">${ic('back',18)}</button><b>${forecast?'Opportunity':'Project'}</b>
       <div style="margin-left:auto;display:flex;gap:6px">${['Opportunity','Quote'].includes(p.stage)?`<button class="btn sm" onclick="dealNotInterested(${p.id},this)">Not interested</button>`:''}${starBtn(p,16)}<button class="iconbtn sm" title="Edit" onclick="openEditDeal(${p.id})">${ic('edit',16)}</button><button class="iconbtn sm" title="Delete" onclick="deleteDeal(${p.id})">${ic('trash',16)}</button></div></div>
     <div class="card">
       <div class="cname" style="font-size:17px">${esc(p.title||'Untitled')}</div>
@@ -1365,7 +1410,7 @@ function nextMoveTag(x){
   return `<div class="csub" style="margin-top:3px;color:${col}" title="${esc(m.label)}">${ic(m.kind==='chase'?'mail':'clock',12)} ${esc(m.label.split(':')[0])}${m.overdue?' overdue':''} · ${esc(when)}${m.label.includes(':')?' · '+esc(m.label.split(':').slice(1).join(':').trim().slice(0,48)):''}</div>`;
 }
 function dealCard(x){
-  return `<div class="card prow" style="cursor:pointer" onclick="openProject(${x.id})">${starBtn(x)}<div style="flex:1;min-width:0"><div class="cname">${esc(x.title||'Untitled')}</div><div class="csub">${esc(x.company||'')}</div><div class="dnum">#${x.id}</div>${nextMoveTag(x)}</div><div style="text-align:right"><div class="pval">${x.value?dmoney(x.value)+' <span style="font-size:11px;color:var(--mut)">'+esc(x.currency||'AED')+'</span>':'<span style="color:var(--mut)">no value yet</span>'}</div>${stageChip(x.stage)}</div></div>`;
+  return `<div class="card prow" style="cursor:pointer" onclick="openDeal(${x.id})">${starBtn(x)}<div style="flex:1;min-width:0"><div class="cname">${esc(x.title||'Untitled')}</div><div class="csub">${esc(x.company||'')}</div><div class="dnum">#${x.id}</div>${nextMoveTag(x)}</div><div style="text-align:right"><div class="pval">${x.value?dmoney(x.value)+' <span style="font-size:11px;color:var(--mut)">'+esc(x.currency||'AED')+'</span>':'<span style="color:var(--mut)">no value yet</span>'}</div>${stageChip(x.stage)}</div></div>`;
 }
 async function renderProjects(b,co){
   let d; try{ d=await api('/api/crm/projects?company='+encodeURIComponent(co||'all')); }catch(e){ d={projects:[],groups:{},total_value:0,count:0}; }
@@ -1473,7 +1518,7 @@ async function rvFlag(id,rid,done){ try{ const r=await api(`/api/pipeline/review
 function rvRow(r){
   const ok=rvOkGet(r), lt=r.last_them, lu=r.last_us;
   return `<div class="card" id="rv${r.id}" style="margin-bottom:10px;${ok?'opacity:.55':''}">
-    <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><div style="flex:1;min-width:0;cursor:pointer" onclick="openProject(${r.id})"><div class="cname">${esc(r.title||'Untitled')}</div><div class="csub">#${r.id} · ${esc(r.contact||'no contact')}${r.value?' · '+dmoney(r.value)+' '+esc(r.currency||''):''}</div></div>${stageChip(r.stage)}</div>
+    <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><div style="flex:1;min-width:0;cursor:pointer" onclick="openDeal(${r.id})"><div class="cname">${esc(r.title||'Untitled')}</div><div class="csub">#${r.id} · ${esc(r.contact||'no contact')}${r.value?' · '+dmoney(r.value)+' '+esc(r.currency||''):''}</div></div>${stageChip(r.stage)}</div>
     <div class="csub" style="margin:4px 0 6px">Them: ${lt?esc(lt.when):'never'} · Us: ${lu?esc(lu.when):'never'}${r.last_note?' · Your note '+esc(r.last_note.when)+': '+esc(r.last_note.text.slice(0,90)):''}</div>
     ${rvWho(r)}
     <div id="ns${r.id}">${nsBlock(r)}</div>
@@ -1699,7 +1744,7 @@ async function renderCalendar(v){
       h+=`<div class="card prow calrow"><div style="flex:1;min-width:0">
         <div class="cname">${esc(t.title||t.kind)}${t.to?` <span class="csub" style="font-weight:400">&lt;${esc(t.to)}&gt;</span>`:''}</div>
         ${t.subject?`<div class="csub" style="margin-top:2px;color:var(--ink)">${esc(t.subject)}</div>`:''}
-        <div class="csub"><span class="chip cy">${esc(t.company)}</span> ${esc(kindLabel(t.kind))}${t.from?' from '+esc(t.from):''} · ${isMail?'sends ':''}${esc(whenText(t.run_at))}${t.deal?` · <span class="chip" style="cursor:pointer" onclick="openProject(${t.deal_id})">${esc(t.deal)}</span>`:''}</div>
+        <div class="csub"><span class="chip cy">${esc(t.company)}</span> ${esc(kindLabel(t.kind))}${t.from?' from '+esc(t.from):''} · ${isMail?'sends ':''}${esc(whenText(t.run_at))}${t.deal?` · <span class="chip" style="cursor:pointer" onclick="openDeal(${t.deal_id})">${esc(t.deal)}</span>`:''}</div>
         ${t.preview?`<details style="margin-top:6px"><summary class="csub" style="cursor:pointer">Show the email</summary><div class="csub" style="white-space:pre-wrap;margin-top:6px;color:var(--ink)">${esc(t.preview)}</div></details>`:''}</div>
         <div class="row" style="gap:6px;flex:none">${calLinkBtn(t)}${(t.kind==='blog_scheduled'||t.kind==='newsletter_scheduled')?`<button class="iconbtn sm" title="Move up one slot (earlier)" onclick="moveCal(${t.id},'up')">${ic('up',15)}</button><button class="iconbtn sm" title="Move down one slot (later)" onclick="moveCal(${t.id},'down')">${ic('down',15)}</button>`:''}${t.kind==='newsletter_scheduled'?`<button class="iconbtn sm" title="Send now instead of waiting for its slot" onclick="sendNowNL(${t.id})">${ic('send',15)}</button>`:''}${t.kind==='blog_scheduled'?`<button class="iconbtn sm" title="Publish now instead of waiting for its slot" onclick="publishNowCal(${t.id})">${ic('send',15)}</button>`:''}<button class="iconbtn sm" title="Cancel" onclick="delCal(${t.id})">${ic('trash',15)}</button></div></div>`;
     });
@@ -1711,7 +1756,7 @@ async function renderCalendar(v){
     h+=`<div class="h">Reminders</div>`;
     rems.forEach(t=>{
       const opp=t.opportunity?` · <span class="chip">${esc(t.opportunity)}</span>`:'';
-      h+=`<div class="card prow calrow"${t.deal_id?` style="cursor:pointer" onclick="openProject(${t.deal_id})"`:''}><div style="flex:1;min-width:0">
+      h+=`<div class="card prow calrow"${t.deal_id?` style="cursor:pointer" onclick="openDeal(${t.deal_id})"`:''}><div style="flex:1;min-width:0">
         <div class="cname">${esc(t.title)}</div>
         <div class="csub"><span class="chip cy">${esc(t.company||'')}</span> ${esc(whenText(t.run_at))} · ${t.drafts?'drafts a reply':'nudge'}${opp}</div></div>
         <div class="row" style="gap:6px;flex:none"><button class="iconbtn sm" title="Cancel" onclick="event.stopPropagation();cancelReminderCal(${t.id})">${ic('trash',15)}</button></div></div>`;
@@ -1953,7 +1998,7 @@ function infoCard(t){
     <div id="${did}" class="${(isDigest&&items.length<4)?'':'hidden'}" style="margin-top:8px;display:flex;flex-direction:column;gap:7px">
       ${items.slice().reverse().map(it=>`<div ${it.email?`onclick="inboxContact('${esc(it.email)}')" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;cursor:pointer;padding:2px 0"`:'style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;padding:2px 0"'} title="${it.email?'Open this contact in the CRM':''}">
         <span class="chip" style="opacity:.85">${esc(it.cat||'')}</span>
-        <span style="flex:1 1 200px;min-width:0"><b>${esc(it.name||it.email||'')}</b>${(it.email&&it.name)?` <span style="color:var(--mut)">${esc(it.email)}</span>`:''}${it.deal?`<div class="csub" style="cursor:pointer;text-decoration:underline;text-underline-offset:2px" onclick="event.stopPropagation();go('crm');setTimeout(()=>openProject(${+it.deal_id}),50)">${esc(it.deal)}</div>`:''}</span>${(it.deal_id||it.wa||it.tel)?`<span style="display:flex;gap:6px;flex:none;margin-left:auto">`:''}${it.deal_id?`<button class="btn sm" title="Open the opportunity to update it" onclick="event.stopPropagation();go('crm');setTimeout(()=>openProject(${+it.deal_id}),50)">${ic('arrow',13)} Deal</button>`:''}${it.wa?`<a class="btn sm" href="${esc(it.wa)}" target="_blank" onclick="event.stopPropagation()">WhatsApp</a>`:''}${it.tel?`<a class="btn sm" href="${esc(it.tel)}" onclick="event.stopPropagation()">Call</a>`:''}${(it.deal_id||it.wa||it.tel)?`</span>`:''}${it.email?ic('arrow',13):''}</div>`).join('')}
+        <span style="flex:1 1 200px;min-width:0"><b>${esc(it.name||it.email||'')}</b>${(it.email&&it.name)?` <span style="color:var(--mut)">${esc(it.email)}</span>`:''}${it.deal?`<div class="csub" style="cursor:pointer;text-decoration:underline;text-underline-offset:2px" onclick="event.stopPropagation();openDeal(${+it.deal_id})">${esc(it.deal)}</div>`:''}</span>${(it.deal_id||it.wa||it.tel)?`<span style="display:flex;gap:6px;flex:none;margin-left:auto">`:''}${it.deal_id?`<button class="btn sm" title="Open the opportunity to update it" onclick="event.stopPropagation();openDeal(${+it.deal_id})">${ic('arrow',13)} Deal</button>`:''}${it.wa?`<a class="btn sm" href="${esc(it.wa)}" target="_blank" onclick="event.stopPropagation()">WhatsApp</a>`:''}${it.tel?`<a class="btn sm" href="${esc(it.tel)}" onclick="event.stopPropagation()">Call</a>`:''}${(it.deal_id||it.wa||it.tel)?`</span>`:''}${it.email?ic('arrow',13):''}</div>`).join('')}
     </div>`:'';
   return `<div class="card" id="n${t.id}" style="border-left:3px solid var(--accent)">
     <div class="meta">${coChip}<span class="chip">${esc(t.category==='todo'?'To do':(t.category||'update'))}</span>${cnt}<span style="margin-left:auto;color:var(--mut)">${timeTag(t.ts)}</span></div>
@@ -1964,7 +2009,7 @@ function infoCard(t){
     <div class="row" style="margin-top:8px">
       ${(t.target_type==='contact'&&t.target_id&&!grouped)?`<button class="btn sm go" onclick="inboxContact('${esc(t.target_id)}')">${ic('arrow',13)} View contact</button>`:''}
       ${(t.target_type==='task'&&t.target_id&&t.target_open)?`<button class="btn sm go" onclick="inboxCard(${+t.target_id})">${ic('arrow',13)} Open card</button>`:''}
-      ${(t.target_type==='deal'&&t.target_id&&t.target_open)?`<button class="btn sm go" onclick="openProject(${+t.target_id})">${ic('arrow',13)} View deal</button>`:''}
+      ${(t.target_type==='deal'&&t.target_id&&t.target_open)?`<button class="btn sm go" onclick="openDeal(${+t.target_id})">${ic('arrow',13)} View deal</button>`:''}
       ${(t.target_type==='deal'&&t.target_id&&t.target_open&&!t.next_step)?`<button class="btn sm" onclick="dealNotInterested(${+t.target_id},this)">Not interested</button>`:''}
       ${t.next_step?`<button class="btn sm go" onclick="todoAct(${t.id},${+t.target_id},${t.next_step},'done')">Done</button><button class="btn sm" onclick="todoAct(${t.id},${+t.target_id},${t.next_step},'dismiss')">Not needed</button><button class="btn warn sm" onclick="todoTalkOpen(${t.id},true)">${ic('mic',14)} Tap to talk</button><button class="btn sm" onclick="todoTalkOpen(${t.id},false)">Type</button><button class="btn sm" onclick="notifAct(${t.id},'dismiss')">Dismiss</button>`:`<button class="btn sm" onclick="notifAct(${t.id},'dismiss')">Dismiss</button>`}
       <button class="btn sm" onclick="notifAct(${t.id},'snooze')">Snooze 1h</button></div>
@@ -2441,7 +2486,7 @@ function waWho(wi, phone){
       row('note', esc(c.note)),
       c.linkedin?row('linkedin', `<a href="${esc(c.linkedin)}" target="_blank" rel="noopener" style="color:var(--link);text-decoration:underline">profile</a>`):''
     ].join('');
-    const deals=(wi.deals||[]).map(d=>`<span class="chip" onclick="openProject(${d.id})" style="cursor:pointer">#${d.id} ${esc(d.title)} · ${esc(d.stage||'')}</span>`).join(' ');
+    const deals=(wi.deals||[]).map(d=>`<span class="chip" onclick="openDeal(${d.id})" style="cursor:pointer">#${d.id} ${esc(d.title)} · ${esc(d.stage||'')}</span>`).join(' ');
     return `<div style="margin:8px 0;padding:10px 12px;background:var(--bg2,#0e1620);border:1px solid #6ee7a855;border-radius:11px">
       <div class="meta" style="margin-bottom:5px;color:#6ee7a8">${ic('check',14)} you know them${c.is_client?' — existing client':''}</div>
       <div style="font-size:14px;font-weight:600;margin-bottom:4px">${esc(c.name||'(no name on the record)')}${c.organisation?` <span class="chip">${esc(c.organisation)}</span>`:''}</div>
@@ -2640,7 +2685,7 @@ async function confirmLiveSend(id, r){
 // WHICH OPPORTUNITY IS THIS CARD ON (owner, 5 Nov 2026): a tap opens the deal; an email or WhatsApp card on none says so.
 function dealLine(t,isEmail){
   const d=t.deal_link;
-  if(d) return `<div class="meta" style="margin:2px 0 8px;cursor:pointer" onclick="go('crm');setTimeout(()=>openProject(${+d.id}),50)">${ic('arrow',13)} <span>Opportunity #${d.id}: <b>${esc(d.title||'Untitled')}</b></span> ${stageChip(d.stage)}</div>`;
+  if(d) return `<div class="meta" style="margin:2px 0 8px;cursor:pointer" onclick="openDeal(${+d.id})">${ic('arrow',13)} <span>Opportunity #${d.id}: <b>${esc(d.title||'Untitled')}</b></span> ${stageChip(d.stage)}</div>`;
   if(!(isEmail||t.kind==='wa_reply')) return '';
   const o=t.deal_options||[], em=(t.request&&t.request.inquiry&&t.request.inquiry.email)||'';
   return `<div class="meta" style="margin:2px 0 8px;flex-wrap:wrap;gap:6px"><span style="opacity:.7">${ic('arrow',13)} No opportunity linked</span>

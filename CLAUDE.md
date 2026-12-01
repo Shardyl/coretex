@@ -528,6 +528,15 @@ The "Calls and WhatsApps today" card (`touch.fire`, items carry `deal_id`) has a
 WhatsApp and Call, opening the opportunity so the call can be logged as a note (owner, 1 Dec 2026; the deal name
 under each line also opens it, now underlined). Cockpit build cortex-v101.
 
+**A deal opens OVER the tab you were on (owner, 1 Dec 2026).** Every deal link outside the CRM tab (Inbox cards, the
+calls card, the WhatsApp "who" panel, notices, the Calendar) calls `openDeal(id)`: the current page is kept as it is
+(renamed `#viewStash`, hidden, never redrawn), a fresh `#view` takes its place for `openProject`, and `tab='deal'`
+(so the Inbox poll leaves it alone and `render()` redraws the deal). The deal's back arrow (`dealBack`), the phone's
+back button (a `history.pushState` entry, `popstate`), or tapping the same tab closes it: the kept page comes back,
+scroll restored, then a quiet `render()`. Tapping another tab lets the kept page go. Not a new browser page on
+purpose: in the installed app that opens Chrome outside the app and its PIN. Never route a deal link through
+`go('crm')` again. Cockpit build cortex-v102.
+
 ## Every deck PDF has its Google Slides twin (owner, 23 Nov 2026)
 
 "All of our PDFs should have an accompanying Google Slides presentation to go with them." `cortex/slides.py`:
