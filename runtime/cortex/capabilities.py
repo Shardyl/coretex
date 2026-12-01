@@ -34,6 +34,17 @@ CAPABILITIES: list[tuple[str, str]] = [
      "billing/payment matters) and CRM-captured. Substantive lead/client/finance mail gets a reply DRAFTED "
      "automatically as an approval card, sent from the mailbox that received it; senders on an active deal "
      "get project-context replies with the deal on the card. Sensa website enquiries auto-draft too."),
+    ("Cold email campaigns — Instantly (LIVE, Sensa)",
+     "cold_campaign: preview=true counts a company's CRM audience after every suppression (bounced, clients, live "
+     "opportunities, do-not-market, Not interested, opted out, already in another campaign); preview=false raises "
+     "ONE card whose email sequence the worker writes from the outreach-cold-email-campaigns rules; approving it "
+     "(PIN/biometric) creates the campaign on the company's own Instantly mailboxes, uploads the leads and "
+     "activates it. Replies are read every 5 minutes: auto-replies logged, a no becomes stage Not interested "
+     "(never deleted), anyone else is captured as Engaged and gets an instantly_reply card that sends in the same "
+     "thread from the same mailbox, copied per the skill. instantly_status = credits, lead cap, campaigns + numbers. "
+     "supersearch_plan = this month's Super Search plan card (also arrives monthly by itself; a notice on the 20th "
+     "if the month's credits are untouched). Super Search itself is still run in the Instantly app; its leads reach "
+     "the CRM through the nightly sync."),
     ("Media library — the portfolio source",
      "coretex.uk/media (media_assets): every film, profiled, categorised (lowercase slugs: interviews, "
      "real-estate, aerial...) and rated. USE IT whenever an email or proposal should prove competence or "

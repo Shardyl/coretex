@@ -3466,6 +3466,84 @@ def _cases():
         return geom and plan_ok and full_ok and req_ok and wired
     case("every deck PDF Cortex files gets its Google Slides twin, films playable, and the email carries its link",
          "owner, 23 Nov 2026 (MERED deal 213, Real Estate AI Production deck)", _slides_twin)
+
+    # --- Instantly through Cortex (owner, 1 Dec 2026: campaigns, replies, the monthly Super Search)
+    def _instantly_sequence():
+        from . import instantly as _in
+        card = ("EMAIL 1 | DAY 0\nSUBJECT: AI films for {{companyName}}\nBODY:\nHello {{firstName}},\n\nSee "
+                "https://www.youtube.com/watch?v=abc123def45 for one.\n\nRashad\n\n"
+                "EMAIL 2 | DAY 3\nSUBJECT:\nBODY:\nHello again {{firstName}},\n\nA quick follow-up.\n\n"
+                "EMAIL 3 | DAY 7\nSUBJECT: \nBODY:\nOne more.\n\n"
+                "EMAIL 4 | DAY 11\nSUBJECT: Last note\nBODY:\nClosing the loop.")
+        st = _in.parse_sequence(card)
+        seq = _in.build_sequence(st)[0]["steps"]
+        html = seq[0]["variants"][0]["body"]
+        ok = ([s["day"] for s in st] == [0, 3, 7, 11] and st[1]["subject"] == "" and st[3]["subject"] == "Last note"
+              and [s["delay"] for s in seq] == [3, 4, 4, 1]
+              and '<a href="https://www.youtube.com/watch?v=abc123def45">' in html and "{{firstName}}" in html
+              and "<div><br /></div>" in html)
+        bad = 0
+        for broken in ("Hello there, no blocks at all", "EMAIL 1 | DAY 0\nSUBJECT: x\nBODY:\n",
+                       "EMAIL 1 | DAY 0\nSUBJECT:\nBODY:\nno subject on the first email",
+                       "EMAIL 1 | DAY 5\nSUBJECT: a\nBODY:\nx\nEMAIL 2 | DAY 2\nSUBJECT:\nBODY:\ny"):
+            try:
+                _in.parse_sequence(broken)
+            except ValueError:
+                bad += 1
+        return ok and bad == 4
+    case("a campaign card is read into Instantly steps by code, and a card that breaks the format never launches",
+         "owner, 1 Dec 2026 (Instantly build)", _instantly_sequence)
+
+    def _instantly_gates():
+        from . import engine as _en
+        return (_en.kind_class("instantly_campaign") == "outward" and _en.kind_class("instantly_reply") == "outward"
+                and {"instantly_campaign", "instantly_reply"} <= _en.NEVER_AUTO_KINDS
+                and {"instantly_campaign", "instantly_reply"} <= _en._APPROVE_PUBLIC
+                and _en.kind_class("supersearch_plan") == "internal"
+                and _en.approve_label("instantly_campaign") == "Approve & launch in Instantly")
+    case("a cold campaign and a cold reply are outward: never auto, always the step-up",
+         "owner, 1 Dec 2026 (Instantly build)", _instantly_gates)
+
+    def _instantly_suppression():
+        from . import instantly as _in
+        co = _co("sensa")
+        rows = _in.audience(co, {}, limit=5000)
+        if not rows:
+            return False
+        em = [r["email"].lower() for r in rows]
+        leak = db.one(
+            "select count(*) n from crm_master m where lower(m.email) = any(%s) and (coalesce(m.is_client,false) "
+            "or coalesce(m.newsletter_bounced,false) or coalesce(m.stage,'') = 'Not interested' "
+            "or coalesce(m.do_not_market,'[]'::jsonb) @> '[\"sensa\"]'::jsonb "
+            "or coalesce(m.instantly_lead_status,'') ilike 'active%%' "
+            "or exists (select 1 from crm_projects p where p.stage not in ('Lost','Rejected') and "
+            "(lower(p.contact_email)=lower(m.email) or (m.account_id is not null and p.account_id=m.account_id))))",
+            (em,))
+        own = any(e.split("@")[-1] in ("sensa.digital", "skyvision.film", "tabscanner.com") for e in em)
+        return (leak or {}).get("n") == 0 and not own
+    case("a cold audience never holds a client, a live opportunity, a bounce, a no, a do-not-market or our own people",
+         "owner, 1 Dec 2026 (Instantly build; skill 120 SOURCING rule)", _instantly_suppression)
+
+    def _instantly_reply_text():
+        from . import instantly as _in
+        t = ("Thanks, send me the rates and a couple of samples.\n\nOn Tue, 1 Dec 2026 at 10:02, Rashad Alsafar "
+             "<rashad.a@puresensaproductions.org> wrote:\n> Hello Sam,\n> We make AI films.")
+        b = _in._text({"body": "{'text': 'Hey there,\\n\\nyes please', 'html': ''}"})
+        return (_in.strip_quoted(t) == "Thanks, send me the rates and a couple of samples."
+                and b.startswith("Hey there") and "yes please" in b)
+    case("a cold reply is judged on their own words, never on our quoted email under it",
+         "owner, 1 Dec 2026 (Instantly emails API body shape)", _instantly_reply_text)
+
+    def _instantly_wired():
+        from . import api as _api, capabilities as _cap, engine as _en
+        src = inspect.getsource(_api)
+        return ('"cold_campaign"' in src and '"instantly_status"' in src and '"supersearch_plan"' in src
+                and "/api/instantly/webhook/" in src and "instantly.tick()" in inspect.getsource(_en.run)
+                and "instantly.launch" in inspect.getsource(_en._execute)
+                and "supersearch_brief" in inspect.getsource(_en._run_task)
+                and "cold_campaign" in inspect.getsource(_cap))
+    case("the Instantly tools, the reply poll and the monthly plan are all reachable",
+         "owner, 1 Dec 2026 (a capability nobody can call is not one)", _instantly_wired)
     return C
 
 

@@ -1,0 +1,764 @@
+"""Instantly cold email, run through Cortex (owner, 1 Dec 2026: "let's build all of this").
+
+Instantly is the SEND + FIND tool; Cortex is the system of record and the brain. Three flows:
+
+1. CAMPAIGNS. `plan_campaign` carves a company's audience out of `crm_master` with every suppression applied in
+   code (bounced, clients, live opportunities, do-not-market, Not interested, opted out, left-company, our own
+   domains, anyone already active in another campaign), and raises ONE `instantly_campaign` card. The worker
+   writes the email sequence from the skill's own rules (outreach-cold-email-campaigns: sender, cadence, goal,
+   samples, never free, no prices). Approving the card (biometric, outward) creates the campaign in Instantly on
+   the company's own sending mailboxes and schedule, uploads the leads it re-carves AT APPROVAL, and activates
+   it. Nothing reaches a prospect without that approval.
+
+2. REPLIES. `poll_replies` (engine tick, every 5 min; the webhook only rings the doorbell) reads new received
+   emails in the company's Instantly mailboxes. Haiku sorts each one: an auto-reply is logged, a "no" becomes
+   stage Not interested (permanent suppression, the contact is never deleted) and is listed on one notice a day,
+   anything else captures the contact as Engaged and raises an `instantly_reply` card drafted on the same skill.
+   Approving it replies IN THE SAME THREAD from the same Instantly mailbox (`POST /emails/reply`), copied as the
+   skill's compiled envelope says (Sensa: gino@).
+
+3. SUPER SEARCH. A monthly `supersearch_plan` card (recurring template on the unified clock) puts the live credit
+   balance, the searches already run and the CRM pools in front of the worker, which proposes this month's
+   searches from the skill's SOURCING rule. `credit_watch` raises a notice when the month's credits are still
+   untouched on the 20th. The Super Search CREATE call is not wired: its request body has an undocumented
+   required field (memory project_cortex_instantly_plan D2); until it is, the searches are run in the Instantly
+   app and the daily `instantly_sync.py` brings the leads into the CRM.
+
+Behaviour lives in skill rules and the company profile (`company_profiles.data.instantly`). Code here is plumbing:
+the API, the audience SQL, the suppression list, the output contract of the sequence and the send.
+"""
+from __future__ import annotations
+
+import html as _html
+import json
+import re
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+from . import config, db, profile, store
+
+API = "https://api.instantly.ai/api/v2"
+SKILL_KEY = "outreach-cold-email-campaigns"
+_GST = timezone(timedelta(hours=4))
+_ENDED_DEAL = ("Lost", "Rejected")
+
+
+# ---------------------------------------------------------------- the API
+
+def _key() -> str:
+    k = config.get("INSTANTLY_API_KEY", "") or ""
+    if not k:
+        raise RuntimeError("INSTANTLY_API_KEY is not set in /etc/cortex/cortex.env")
+    return k
+
+
+def api(method: str, path: str, body=None, retries: int = 3):
+    """One Instantly v2 call. Retries 429 and 5xx with backoff; any other error raises with Instantly's text."""
+    data = json.dumps(body).encode() if body is not None else None
+    hdr = {"Authorization": "Bearer " + _key(), "User-Agent": "curl/8"}
+    if body is not None:
+        hdr["Content-Type"] = "application/json"
+    last = None
+    for i in range(retries):
+        req = urllib.request.Request(API + path, data=data, method=method, headers=hdr)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                raw = r.read().decode() or "{}"
+                return json.loads(raw)
+        except urllib.error.HTTPError as e:
+            txt = e.read().decode()[:500]
+            last = RuntimeError(f"Instantly {method} {path} -> {e.code}: {txt}")
+            if e.code in (429, 500, 502, 503, 504) and i < retries - 1:
+                time.sleep(2 * (i + 1))
+                continue
+            raise last
+        except urllib.error.URLError as e:
+            last = RuntimeError(f"Instantly {method} {path} unreachable: {e}")
+            time.sleep(2 * (i + 1))
+    raise last or RuntimeError("Instantly call failed")
+
+
+def plan_details() -> dict:
+    """Credits + lead cap, read cleanly (the endpoint is flaky under rapid repeats: retry until non-empty)."""
+    for _ in range(3):
+        d = api("GET", "/workspace-billing/plan-details")
+        cr = (d.get("credits") or {})
+        if cr.get("available_credits") is not None:
+            out = d.get("subscriptions", {}).get("outreach", {}) or {}
+            return {"credits_available": cr.get("available_credits"), "credits_monthly": cr.get("total_credits"),
+                    "credits_renew": _ts(cr.get("current_period_end")),
+                    "lead_count": out.get("current_lead_count"), "lead_limit": out.get("total_lead_limit")}
+        time.sleep(2)
+    return {}
+
+
+def _ts(epoch) -> str:
+    try:
+        return datetime.fromtimestamp(int(epoch), _GST).strftime("%-d %b %Y")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+# ---------------------------------------------------------------- company config (data, not code)
+
+def cfg(company_id: int) -> dict:
+    """`company_profiles.data.instantly`: sender_match (tokens a sending domain contains), crm_label (the
+    company label in crm_master.organisation), schedule {days, from, to, timezone}, replies (bool),
+    supersearch (bool). Empty = Instantly is not run through Cortex for this company."""
+    try:
+        return (profile.get(company_id) or {}).get("instantly") or {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _owns(c: dict, address: str) -> bool:
+    dom = (address or "").split("@")[-1].lower()
+    return bool(dom) and any(str(t).lower() in dom for t in (c.get("sender_match") or []))
+
+
+def senders(company_id: int) -> list[dict]:
+    """The company's own active, warmed Instantly mailboxes (matched by sending domain)."""
+    c = cfg(company_id)
+    out, after = [], None
+    while True:
+        d = api("GET", "/accounts?limit=100" + (f"&starting_after={after}" if after else ""))
+        out += d.get("items") or []
+        after = d.get("next_starting_after")
+        if not after:
+            break
+    return [a for a in out if _owns(c, a.get("email")) and a.get("status") == 1]
+
+
+def company_for_account(address: str) -> dict | None:
+    for co in db.query("select c.id, c.slug, c.name from companies c join company_profiles p on p.company_id=c.id "
+                       "where p.data ? 'instantly'"):
+        if _owns(cfg(co["id"]), address):
+            return co
+    return None
+
+
+# ---------------------------------------------------------------- audience (suppression is code, always on)
+
+AUDIENCE_FILTERS = {
+    "titles": "job title contains any of these words",
+    "titles_exclude": "job title contains none of these",
+    "industries": "industry contains any",
+    "countries": "country, city or location contains any",
+    "companies": "company name contains any",
+    "classifications": "classification is one of (lead, partner, past_client, past_opportunity...)",
+    "lead_sources": "lead_source is one of",
+    "tags": "carries any of these tags",
+    "campaign_name": "currently filed under this Instantly campaign name (exact)",
+    "never_campaigned": "never put into any Instantly campaign",
+}
+
+
+def _own_domains(company_id: int) -> list[str]:
+    doms = set()
+    for d in (db.setting_get("own_sending_domains") or []):
+        doms.add(str(d).lower())
+    for r in db.query("select data from company_profiles"):
+        for k in ("domains", "domain", "live_site"):
+            v = (r.get("data") or {}).get(k)
+            for x in (v if isinstance(v, list) else [v]):
+                if isinstance(x, str) and "." in x:
+                    doms.add(re.sub(r"^https?://(www\.)?", "", x.lower()).strip("/"))
+    return sorted(doms)
+
+
+def _where(company: dict, spec: dict, target_campaign: str | None = None) -> tuple[str, list]:
+    c = cfg(company["id"])
+    label = c.get("crm_label") or company["name"].split()[0]
+    w = ["m.organisation ilike %s", "m.email like '%%@%%'",
+         "not coalesce(m.newsletter_bounced, false)", "not coalesce(m.is_client, false)",
+         "not coalesce(m.newsletter_opt_out, false)",
+         "not (coalesce(m.do_not_market, '[]'::jsonb) @> %s::jsonb)",
+         "coalesce(m.stage, '') not in ('Not interested', 'Dormant/dead')",
+         "coalesce(m.lead_status, '') <> 'left-company'",
+         "coalesce(m.classification, '') not in ('not_qualified', 'freelancer', 'vendor', 'recruitment')",
+         "coalesce(m.freelancer, '') not ilike 'yes'",
+         "coalesce(m.instantly_lead_status, '') not ilike 'bounced%%'",
+         "coalesce(m.instantly_interest_status, '') not in ('Reply received', 'Not interested')",
+         "split_part(lower(m.email), '@', 2) <> all(%s)",
+         # a live opportunity, by person or by their organisation: never cold-emailed
+         "not exists (select 1 from crm_projects p where p.stage <> all(%s) and "
+         "(lower(p.contact_email) = lower(m.email) or (m.account_id is not null and p.account_id = m.account_id)))"]
+    params: list = [f"%{label}%", json.dumps([company["slug"]]), _own_domains(company["id"]), list(_ENDED_DEAL)]
+    # already active in ANOTHER campaign: never double-sequenced
+    if target_campaign:
+        w.append("(coalesce(m.instantly_lead_status, '') not ilike 'active%%' or m.campaign_name = %s)")
+        params.append(target_campaign)
+    else:
+        w.append("coalesce(m.instantly_lead_status, '') not ilike 'active%%'")
+
+    def _any(col_sql, vals):
+        vals = [str(v).strip() for v in (vals or []) if str(v).strip()]
+        if vals:
+            w.append("(" + " or ".join([f"{col_sql} ilike %s"] * len(vals)) + ")")
+            params.extend(f"%{v}%" for v in vals)
+
+    _any("coalesce(m.job_title,'')", spec.get("titles"))
+    for v in [str(x).strip() for x in (spec.get("titles_exclude") or []) if str(x).strip()]:
+        w.append("coalesce(m.job_title,'') not ilike %s")
+        params.append(f"%{v}%")
+    _any("coalesce(m.industry,'')", spec.get("industries"))
+    _any("concat_ws(' ', m.country, m.city, m.location)", spec.get("countries"))
+    _any("coalesce(m.company_name,'')", spec.get("companies"))
+    if spec.get("classifications"):
+        w.append("m.classification = any(%s)")
+        params.append([str(x) for x in spec["classifications"]])
+    if spec.get("lead_sources"):
+        w.append("m.lead_source = any(%s)")
+        params.append([str(x) for x in spec["lead_sources"]])
+    if spec.get("tags"):
+        w.append("coalesce(m.tags, '[]'::jsonb) ?| %s")
+        params.append([str(x) for x in spec["tags"]])
+    if spec.get("campaign_name"):
+        w.append("m.campaign_name = %s")
+        params.append(str(spec["campaign_name"]))
+    if spec.get("never_campaigned"):
+        w.append("coalesce(m.campaign_name, '') = ''")
+    return " and ".join(w), params
+
+
+def audience(company: dict, spec: dict, limit: int | None = None, target_campaign: str | None = None) -> list[dict]:
+    where, params = _where(company, spec or {}, target_campaign)
+    sql = ("select m.email, m.first_name, m.last_name, m.company_name, m.job_title, m.website, m.country "
+           f"from crm_master m where {where} order by m.id")
+    if limit:
+        sql += " limit %s"
+        params = params + [int(limit)]
+    return db.query(sql, tuple(params))
+
+
+def describe(company: dict, spec: dict, target_campaign: str | None = None) -> dict:
+    """Count + what the carve looks like, for Talk and for the card."""
+    where, params = _where(company, spec or {}, target_campaign)
+    n = (db.one(f"select count(*) n from crm_master m where {where}", tuple(params)) or {}).get("n", 0)
+    titles = db.query(f"select m.job_title t, count(*) n from crm_master m where {where} and coalesce(m.job_title,'')<>'' "
+                      "group by 1 order by 2 desc limit 8", tuple(params))
+    cos = db.query(f"select m.company_name c, count(*) n from crm_master m where {where} and coalesce(m.company_name,'')<>'' "
+                   "group by 1 order by 2 desc limit 8", tuple(params))
+    return {"count": int(n), "top_titles": [f"{r['t']} ({r['n']})" for r in titles],
+            "top_companies": [f"{r['c']} ({r['n']})" for r in cos]}
+
+
+# ---------------------------------------------------------------- the campaign card
+
+SEQUENCE_CONTRACT = (
+    "OUTPUT FORMAT (the send reads it by code, so keep it exactly): one block per email, in order:\n"
+    "EMAIL 1 | DAY 0\nSUBJECT: <subject>\nBODY:\n<plain-text body>\n\n"
+    "EMAIL 2 | DAY <n>\nSUBJECT: <subject, or leave empty to continue the same thread>\nBODY:\n<body>\n"
+    "...and so on. DAY = days after email 1. Use the merge tags {{firstName}} and {{companyName}} exactly as "
+    "written where you want their first name or company. Plain text only (no markdown, no HTML): blank lines "
+    "between paragraphs, links written out in full. Nothing before EMAIL 1 and nothing after the last body.")
+
+
+def _media(ids) -> list[dict]:
+    ids = [int(x) for x in (ids or []) if str(x).strip().isdigit()]
+    if not ids:
+        return []
+    rows = db.query("select id, title, watch_url, youtube_video_id from media_assets where id = any(%s)", (ids,))
+    by = {r["id"]: r for r in rows}
+    out = []
+    for i in ids:
+        r = by.get(i)
+        if r:
+            url = r.get("watch_url") or (f"https://www.youtube.com/watch?v={r['youtube_video_id']}"
+                                          if r.get("youtube_video_id") else "")
+            if url:
+                out.append({"id": i, "title": r["title"], "url": url})
+    return out
+
+
+def plan_campaign(company: dict, name: str, spec: dict, media_ids=None, notes: str = "",
+                  target_campaign_id: str = "", limit: int | None = None, actor: str = "owner") -> dict:
+    """Raise the campaign card. Returns {task_id, count, ...} or {error}."""
+    c = cfg(company["id"])
+    if not c.get("sender_match"):
+        return {"error": f"{company['name']} has no Instantly config on its profile (data.instantly)."}
+    skill = store.get_skill_by_key(company["id"], SKILL_KEY)
+    if not skill:
+        return {"error": f"{company['name']} has no {SKILL_KEY} skill."}
+    target_name = None
+    if target_campaign_id:
+        tc = api("GET", f"/campaigns/{target_campaign_id}")
+        target_name = tc.get("name")
+        if tc.get("status") not in (0, None):
+            return {"error": f"Instantly campaign '{target_name}' is not a draft (status {tc.get('status')}); "
+                             "only a draft can be rebuilt by Cortex."}
+    d = describe(company, spec, target_name)
+    if not d["count"]:
+        return {"error": "Nobody sendable matches that audience after suppression.", **d}
+    pl = plan_details()
+    room = max(0, int(pl.get("lead_limit") or 0) - int(pl.get("lead_count") or 0)) if pl else None
+    n = min(d["count"], int(limit)) if limit else d["count"]
+    snd = senders(company["id"])
+    if not snd:
+        return {"error": "No active Instantly sending mailboxes match this company's sender_match."}
+    sender = f"{snd[0].get('first_name') or ''} {snd[0].get('last_name') or ''}".strip()
+    films = _media(media_ids)
+    prof = profile.get(company["id"]) or {}
+    booking = prof.get("meeting_link") or ""
+    lines = [f"Write the email sequence for a NEW cold email campaign: '{name}'.",
+             f"AUDIENCE: {n} people from our CRM" + (f" (filters: {json.dumps(spec)})" if spec else "")
+             + ". Most common titles: " + "; ".join(d["top_titles"][:6])
+             + ". Most common companies: " + "; ".join(d["top_companies"][:6]) + ".",
+             f"SENT AS: {sender}, from the company's own outreach mailboxes. Sign off as that person." if sender else "",
+             ("REAL SAMPLE LINKS you may use (from the media library; never any other link, never invent one):\n"
+              + "\n".join(f"- media {f['id']}: {f['title']}: {f['url']}" for f in films)) if films else
+             "No sample links were chosen for this campaign: do not include any film link.",
+             f"BOOKING LINK (the only booking link you may use): {booking}" if booking else "",
+             ("OWNER'S NOTES FOR THIS CAMPAIGN: " + notes) if notes else "",
+             "Follow this skill's standing rules for cadence, sender, offer, samples and what we never say.",
+             SEQUENCE_CONTRACT]
+    req = {"brief": "\n\n".join(x for x in lines if x),
+           "instantly": {"name": name, "spec": spec or {}, "limit": limit, "count": n, "media_ids": [f["id"] for f in films],
+                         "target_campaign_id": target_campaign_id or None, "target_name": target_name,
+                         "senders": len(snd), "planned_by": actor}}
+    t = store.create_task(company["id"], skill["id"], "instantly_campaign", req)
+    title = f"Cold campaign: {name} ({n:,} people, {len(snd)} mailboxes)"
+    store.update_task(t["id"], title=title[:200])
+    warn = ""
+    if room is not None and n > room:
+        warn = f"Instantly has room for only {room:,} more leads (plan cap); approval will upload {room:,}."
+    return {"task_id": t["id"], "count": n, "senders": len(snd), "lead_room": room, "warning": warn,
+            "films": films, **{k: d[k] for k in ("top_titles", "top_companies")}}
+
+
+_STEP = re.compile(r"^\s*EMAIL\s+(\d+)\s*\|\s*DAY\s+(\d+)\s*$", re.I | re.M)
+
+
+def parse_sequence(draft: str) -> list[dict]:
+    """The card's text -> steps [{day, subject, body}]. Raises ValueError if the contract was not kept."""
+    marks = list(_STEP.finditer(draft or ""))
+    if not marks:
+        raise ValueError("no 'EMAIL n | DAY d' blocks found in the card")
+    steps = []
+    for i, m in enumerate(marks):
+        chunk = draft[m.end(): marks[i + 1].start() if i + 1 < len(marks) else len(draft)]
+        sm = re.search(r"^\s*SUBJECT:[ \t]*(.*)$", chunk, re.I | re.M)
+        bm = re.search(r"^\s*BODY:[ \t]*\n?", chunk, re.I | re.M)
+        if not bm:
+            raise ValueError(f"email {m.group(1)} has no BODY:")
+        body = chunk[bm.end():].strip()
+        if not body:
+            raise ValueError(f"email {m.group(1)} has an empty body")
+        steps.append({"day": int(m.group(2)), "subject": (sm.group(1).strip() if sm else ""), "body": body})
+    if not steps[0]["subject"]:
+        raise ValueError("email 1 has no subject")
+    days = [s["day"] for s in steps]
+    if days != sorted(days):
+        raise ValueError("the DAY numbers are not in order")
+    return steps
+
+
+_URL = re.compile(r"(https?://[^\s<>\"]+)")
+
+
+def to_html(text: str) -> str:
+    """Plain text -> Instantly's div-per-line HTML; URLs become links, merge tags pass through untouched."""
+    out = []
+    for line in (text or "").strip().split("\n"):
+        if not line.strip():
+            out.append("<div><br /></div>")
+            continue
+        esc = _html.escape(line.rstrip(), quote=False)
+        esc = _URL.sub(lambda m: f'<a href="{m.group(1)}">{m.group(1)}</a>', esc)
+        out.append(f"<div>{esc}</div>")
+    return "".join(out)
+
+
+def build_sequence(steps: list[dict]) -> list[dict]:
+    """Instantly's `delay` on a step = days to wait AFTER it before the next one."""
+    out = []
+    for i, s in enumerate(steps):
+        nxt = steps[i + 1]["day"] if i + 1 < len(steps) else s["day"] + 1
+        out.append({"type": "email", "delay": max(1, nxt - s["day"]),
+                    "variants": [{"subject": s["subject"], "body": to_html(s["body"])}]})
+    return [{"steps": out}]
+
+
+def _schedule(c: dict) -> dict:
+    s = c.get("schedule") or {}
+    days = s.get("days") or [1, 2, 3, 4]
+    return {"schedules": [{"name": s.get("name") or "Business hours",
+                           "timing": {"from": s.get("from") or "09:00", "to": s.get("to") or "17:00"},
+                           "days": {str(int(d)): True for d in days},
+                           "timezone": s.get("timezone") or "Asia/Dubai"}]}
+
+
+def launch(task: dict, company: dict, actor: str = "owner") -> dict:
+    """Approved: create (or rebuild a draft) campaign, upload the re-carved audience, activate. Returns a summary."""
+    rq = task.get("request") or {}
+    ic = rq.get("instantly") or {}
+    steps = parse_sequence(task.get("draft") or "")
+    c = cfg(company["id"])
+    snd = senders(company["id"])
+    if not snd:
+        raise RuntimeError("no active sending mailboxes for this company")
+    body = {"name": ic.get("name") or task.get("title") or "Cortex campaign",
+            "campaign_schedule": _schedule(c), "sequences": build_sequence(steps),
+            "email_list": [a["email"] for a in snd], "stop_on_reply": True,
+            "link_tracking": False, "open_tracking": False,
+            "daily_limit": int(c.get("campaign_daily_limit") or 30 * len(snd))}
+    target = ic.get("target_campaign_id")
+    if target:
+        cur = api("GET", f"/campaigns/{target}")
+        if cur.get("status") not in (0, None):
+            raise RuntimeError(f"Instantly campaign '{cur.get('name')}' is no longer a draft")
+        body["name"] = cur.get("name") or body["name"]
+        camp = api("PATCH", f"/campaigns/{target}", body)
+        cid = target
+    else:
+        camp = api("POST", "/campaigns", body)
+        cid = camp.get("id")
+        if not cid:
+            raise RuntimeError(f"Instantly did not return a campaign id: {str(camp)[:200]}")
+    pl = plan_details()
+    room = max(0, int(pl.get("lead_limit") or 0) - int(pl.get("lead_count") or 0)) if pl else None
+    lim = ic.get("limit")
+    if room is not None:
+        lim = min(int(lim), room) if lim else room
+    people = audience(company, ic.get("spec") or {}, lim, ic.get("target_name"))
+    uploaded = skipped = 0
+    for i in range(0, len(people), 500):
+        batch = [{"email": p["email"].strip(), "first_name": (p.get("first_name") or "").strip(),
+                  "last_name": (p.get("last_name") or "").strip(), "company_name": (p.get("company_name") or "").strip(),
+                  "website": (p.get("website") or "").strip(),
+                  "custom_variables": {"jobTitle": (p.get("job_title") or "")[:120]}} for p in people[i:i + 500]]
+        r = api("POST", "/leads/add", {"campaign_id": cid, "skip_if_in_campaign": True, "leads": batch})
+        uploaded += int(r.get("leads_uploaded") or 0)
+        skipped += int(r.get("skipped_count") or 0) + int(r.get("duplicated_leads") or 0) + int(r.get("in_blocklist") or 0)
+    api("POST", f"/campaigns/{cid}/activate", {})
+    emails = [p["email"] for p in people]
+    if emails:   # the CRM knows who is in which campaign at once; the 04:00 sync then tracks their status
+        db.execute("update crm_master set campaign_name=%s, instantly_lead_status='Active | Not yet contacted', "
+                   "history = coalesce(history,'[]'::jsonb) || %s::jsonb, updated_at=now() "
+                   "where lower(email) = any(%s)",
+                   (body["name"], json.dumps([{"ts": datetime.now(timezone.utc).isoformat(), "event": "instantly_campaign",
+                                               "text": f"Added to Instantly campaign '{body['name']}' (card #{task['id']})"}]),
+                    [e.lower() for e in emails]))
+    res = {"campaign_id": cid, "name": body["name"], "uploaded": uploaded, "skipped": skipped,
+           "carved": len(people), "senders": len(snd), "steps": len(steps), "activated_by": actor}
+    store.update_task(task["id"], status="done", request={**rq, "instantly": {**ic, "launched": res}})
+    return res
+
+
+# ---------------------------------------------------------------- replies
+
+def ensure_schema() -> None:
+    db.execute("create table if not exists instantly_replies (id text primary key, company_id bigint, "
+               "lead text, verdict text, task_id bigint, created_at timestamptz not null default now())")
+
+
+_VERDICT_SYS = ("You sort replies to a cold sales email. Answer with JSON {\"verdict\": one of \"auto_reply\" "
+                "(out of office, automatic acknowledgement, bounce notice), \"not_interested\" (a no, unsubscribe, "
+                "remove me, wrong person with no referral), \"interested\" (wants to talk, asks for info, prices, "
+                "samples, a call), \"referral\" (points us to someone else), \"other\" (anything else a person wrote)}, "
+                "\"why\": a few words}. Judge only what the reply itself says.")
+
+
+def classify(subject: str, text: str) -> dict:
+    from . import provider
+    out = provider.think_json(_VERDICT_SYS, f"Subject: {subject}\n\n{(text or '')[:3000]}",
+                              model=provider.MODEL_ROUTER, max_tokens=120, purpose="instantly:reply_verdict")
+    v = str(out.get("verdict") or "other").strip().lower()
+    return {"verdict": v if v in ("auto_reply", "not_interested", "interested", "referral", "other") else "other",
+            "why": str(out.get("why") or "")[:200]}
+
+
+def _text(e: dict) -> str:
+    b = e.get("body")
+    if isinstance(b, str):
+        try:
+            b = json.loads(b)
+        except ValueError:
+            try:
+                import ast
+                b = ast.literal_eval(b)
+            except Exception:  # noqa: BLE001
+                return b
+    if isinstance(b, dict):
+        t = b.get("text") or ""
+        if not t and b.get("html"):
+            t = re.sub(r"<[^>]+>", " ", b["html"])
+        return _html.unescape(t).strip()
+    return str(b or "").strip()
+
+
+def strip_quoted(text: str) -> str:
+    """Their own words only: cut at the first quoted-history marker."""
+    cut = re.split(r"\n\s*(?:On .{5,200}wrote:|From: .+|-{2,}\s*Original Message|>)", text or "", maxsplit=1)
+    return cut[0].strip()
+
+
+def thread(lead: str, limit: int = 10) -> list[dict]:
+    try:
+        d = api("GET", f"/emails?search={urllib.request.quote(lead)}&limit={limit}")
+    except Exception:  # noqa: BLE001
+        return []
+    return d.get("items") or []
+
+
+_LAST_POLL = {"at": 0.0}
+
+
+def poll_replies(min_gap: float = 300, force: bool = False) -> dict:
+    """New replies in our companies' Instantly mailboxes -> verdict -> CRM + card. Idempotent (instantly_replies)."""
+    if not force and time.time() - _LAST_POLL["at"] < min_gap:
+        return {}
+    _LAST_POLL["at"] = time.time()
+    cos = [r for r in db.query("select c.id, c.slug, c.name from companies c join company_profiles p "
+                               "on p.company_id=c.id where (p.data->'instantly'->>'replies')::bool is true")]
+    if not cos:
+        return {}
+    ensure_schema()
+    since = db.setting_get("instantly_replies_since")
+    if not since:   # never replay history: the first run starts the clock
+        since = datetime.now(timezone.utc).isoformat()
+        db.setting_set("instantly_replies_since", since)
+    items = (api("GET", "/emails?email_type=received&limit=100") or {}).get("items") or []
+    seen = {r["id"] for r in db.query("select id from instantly_replies where id = any(%s)",
+                                      ([e.get("id") for e in items if e.get("id")],))}
+    stats = {"cards": 0, "not_interested": 0, "auto": 0}
+    for e in sorted(items, key=lambda x: x.get("timestamp_email") or ""):
+        eid = e.get("id")
+        if not eid or eid in seen or (e.get("timestamp_email") or "")[:19] < str(since)[:19]:
+            continue
+        co = next((c for c in cos if _owns(cfg(c["id"]), e.get("eaccount"))), None)
+        lead = (e.get("lead") or e.get("from_address_email") or "").strip().lower()
+        if not co or not lead or _owns(cfg(co["id"]), lead):
+            db.execute("insert into instantly_replies (id, company_id, lead, verdict) values (%s,%s,%s,'ignored') "
+                       "on conflict do nothing", (eid, co["id"] if co else None, lead))
+            continue
+        # CLAIMED BEFORE IT IS HANDLED: the webhook (api process) and the 5-minute poll (engine) can both see a
+        # new reply; only the one whose insert lands handles it, so a reply never makes two cards.
+        if not db.execute("insert into instantly_replies (id, company_id, lead, verdict) values (%s,%s,%s,'claimed') "
+                      "on conflict do nothing returning id", (eid, co["id"], lead)):
+            continue
+        try:
+            stats[_handle(co, e, lead)] += 1
+        except Exception as ex:  # noqa: BLE001 - one bad reply never stops the rest; released, retried next poll
+            db.execute("delete from instantly_replies where id=%s and verdict='claimed'", (eid,))
+            print(f"[instantly] reply {eid}: {type(ex).__name__}: {ex}", flush=True)
+    return stats
+
+
+def _handle(co: dict, e: dict, lead: str) -> str:
+    from . import crm, notifications
+    text = strip_quoted(_text(e)) or _text(e)
+    subj = e.get("subject") or ""
+    v = classify(subj, text)
+    name = ""
+    try:
+        fj = e.get("from_address_json")
+        fj = json.loads(fj.replace("'", '"')) if isinstance(fj, str) else fj
+        name = (fj or [{}])[0].get("name") or ""
+    except Exception:  # noqa: BLE001
+        pass
+    camp = (db.one("select campaign_name from crm_master where lower(email)=%s", (lead,)) or {}).get("campaign_name") or ""
+    if v["verdict"] == "auto_reply":
+        crm.log_event(lead, "instantly_auto_reply", (subj + ": " + text)[:300], co["slug"])
+        db.execute("update instantly_replies set verdict='auto' where id=%s", (e["id"],))
+        return "auto"
+    if v["verdict"] == "not_interested":
+        # PERMANENT SUPPRESSION, NEVER A DELETE: the contact stays, stage Not interested keeps every cold carve away
+        db.execute("update crm_master set stage='Not interested', instantly_interest_status='Not interested', "
+                   "updated_at=now() where lower(email)=%s", (lead,))
+        crm.log_event(lead, "instantly_not_interested", f"Replied to '{camp}': {text[:400]} ({v['why']})", co["slug"])
+        db.execute("update instantly_replies set verdict='not_interested' where id=%s", (e["id"],))
+        day = datetime.now(_GST).strftime("%Y-%m-%d")
+        notifications.notify(f"{co['name']}: cold replies marked Not interested",
+                             "Instantly replies Cortex read as a no. They are suppressed from cold campaigns; open "
+                             "the contact and change the stage if one was wrong.",
+                             category="crm", company_id=co["id"], dedup_key=f"instantly_no:{co['id']}:{day}",
+                             item={"email": lead, "name": name, "text": text[:160]})
+        return "not_interested"
+    # a person who wants something: they are a contact now, Engaged, and a reply is drafted
+    exists = db.one("select id, stage from crm_master where lower(email)=%s", (lead,))
+    if not exists:
+        crm.add_inbound_contact({"email": lead, "name": name}, company=co["slug"], classification="lead",
+                                stage="Engaged", source="Instantly campaign reply")
+    else:
+        db.execute("update crm_master set stage='Engaged', updated_at=now() where id=%s and "
+                   "coalesce(stage,'') in ('', 'Cold', 'Contacted')", (exists["id"],))
+    db.execute("update crm_master set instantly_interest_status='Reply received', updated_at=now() "
+               "where lower(email)=%s", (lead,))
+    crm.log_event(lead, "instantly_reply", f"Replied to '{camp}' ({v['verdict']}): {text[:600]}", co["slug"])
+    tid = _reply_card(co, e, lead, name, subj, text, camp, v)
+    db.execute("update instantly_replies set verdict=%s, task_id=%s where id=%s", (v["verdict"], tid, e["id"]))
+    return "cards"
+
+
+def _reply_card(co: dict, e: dict, lead: str, name: str, subj: str, text: str, camp: str, v: dict) -> int:
+    skill = store.get_skill_by_key(co["id"], SKILL_KEY)
+    acct = e.get("eaccount") or ""
+    sender = ""
+    try:
+        a = api("GET", f"/accounts/{urllib.request.quote(acct)}")
+        sender = f"{a.get('first_name') or ''} {a.get('last_name') or ''}".strip()
+    except Exception:  # noqa: BLE001
+        pass
+    hist = []
+    for m in sorted(thread(lead), key=lambda x: x.get("timestamp_email") or "")[-8:]:
+        who = "THEM" if (m.get("from_address_email") or "").lower() == lead else "US"
+        hist.append(f"[{(m.get('timestamp_email') or '')[:10]}] {who}: {strip_quoted(_text(m))[:1200]}")
+    prof = profile.get(co["id"]) or {}
+    brief = "\n\n".join(x for x in [
+        f"A prospect replied to our cold email campaign '{camp}'. Write our reply to them, in this same thread.",
+        f"YOU ARE WRITING AS {sender}, from the outreach mailbox {acct}. First person, sign off as {sender}."
+        if sender else "",
+        "THE CONVERSATION SO FAR (oldest first):\n" + "\n\n".join(hist) if hist else "",
+        f"THEIR REPLY (answer exactly this):\n{text[:4000]}",
+        f"Cortex read it as: {v['verdict']} ({v['why']}).",
+        f"BOOKING LINK (the only one you may use): {prof.get('meeting_link')}" if prof.get("meeting_link") else "",
+        "Follow this skill's standing rules: the goal is a booked call, no prices, never anything free. "
+        "Write only the email body (greeting to sign-off), plain text."] if x)
+    rq = {"brief": brief, "system_note": f"Reply on an Instantly cold thread from {acct}.",
+          "inquiry": {"email": lead, "name": name, "subject": subj, "message": text[:6000]},
+          "instantly": {"reply_to_uuid": e["id"], "eaccount": acct, "subject": subj, "campaign": camp,
+                        "campaign_id": e.get("campaign_id"), "thread_id": e.get("thread_id")}}
+    # ONE OPEN CARD PER PROSPECT: a second message folds into the waiting card and it is redrafted
+    open_ = db.one("select id from tasks where kind='instantly_reply' and company_id=%s and "
+                   "lower(request->'inquiry'->>'email')=%s and status in ('new','drafting','awaiting_approval',"
+                   "'awaiting_correction') order by id desc limit 1", (co["id"], lead))
+    if open_:
+        store.update_task(open_["id"], request=rq, status="new")
+        return open_["id"]
+    t = store.create_task(co["id"], skill["id"], "instantly_reply", rq)
+    store.update_task(t["id"], title=f"Cold reply: {name or lead} ({camp})"[:200])
+    return t["id"]
+
+
+def reply_envelope(task: dict, company: dict) -> dict:
+    """Copied as the skill's compiled envelope says; the company's record copies (always_bcc) ride as bcc."""
+    from . import envelope
+    sk = store.get_skill(task.get("skill_id")) or {}
+    env = envelope.get(sk) or {}
+    prof = profile.get(company["id"]) or {}
+    lead = (((task.get("request") or {}).get("inquiry") or {}).get("email") or "").lower()
+    never = {str(x).lower() for x in (env.get("never_cc") or []) + (prof.get("never_cc") or [])}
+    cc = [x for x in (env.get("cc_add") or []) if "@" in x and x.lower() not in never and x.lower() != lead]
+    bcc = [x for x in (env.get("bcc_add") or []) + list(prof.get("always_bcc") or [])
+           + list(db.setting_get("always_bcc") or []) if isinstance(x, str) and "@" in x]
+    bcc = [x for x in dict.fromkeys(b.lower() for b in bcc) if x not in {c.lower() for c in cc} and x != lead]
+    return {"cc": list(dict.fromkeys(cc)), "bcc": bcc}
+
+
+def send_reply(task: dict, company: dict, actor: str = "owner") -> dict:
+    rq = task.get("request") or {}
+    ic = rq.get("instantly") or {}
+    body = (task.get("draft") or "").strip()
+    if not body:
+        raise RuntimeError("the reply is empty")
+    if not (ic.get("reply_to_uuid") and ic.get("eaccount")):
+        raise RuntimeError("the card does not carry the Instantly thread it answers")
+    subj = ic.get("subject") or ""
+    if subj and not re.match(r"^\s*re:", subj, re.I):
+        subj = "Re: " + subj
+    env = reply_envelope(task, company)
+    payload = {"eaccount": ic["eaccount"], "reply_to_uuid": ic["reply_to_uuid"], "subject": subj,
+               "body": {"text": body, "html": to_html(body)}}
+    if env["cc"]:
+        payload["cc_address_email_list"] = ",".join(env["cc"])
+    if env["bcc"]:
+        payload["bcc_address_email_list"] = ",".join(env["bcc"])
+    r = api("POST", "/emails/reply", payload)
+    from . import crm
+    lead = (rq.get("inquiry") or {}).get("email") or ""
+    crm.log_event(lead, "reply_sent", f"Instantly reply from {ic['eaccount']} (card #{task['id']}): {body[:400]}",
+                  company["slug"])
+    store.update_task(task["id"], status="done")
+    return {"sent_to": f"{lead} from {ic['eaccount']}" + (f", cc {', '.join(env['cc'])}" if env["cc"] else ""),
+            "instantly_id": r.get("id")}
+
+
+# ---------------------------------------------------------------- Super Search: the monthly card + the credit watch
+
+def supersearch_brief(company: dict) -> str:
+    pl = plan_details()
+    lists = (api("GET", "/lead-lists?limit=100") or {}).get("items") or []
+    past = [f"- {x.get('name')} ({(x.get('timestamp_created') or '')[:10]})" for x in lists][:40]
+    where, params = _where(company, {"never_campaigned": True})
+    fresh = (db.one(f"select count(*) n from crm_master m where {where}", tuple(params)) or {}).get("n", 0)
+    now = datetime.now(_GST)
+    db.setting_set(f"supersearch_credits_start:{company['slug']}:{now:%Y-%m}", pl.get("credits_available"))
+    return "\n\n".join([
+        f"Plan this month's Instantly Super Search for {company['name']} ({now:%B %Y}). "
+        "The credits are paid for every month whether we use them or not: plan to use them.",
+        f"CREDITS (read live just now): {pl.get('credits_available')} available, {pl.get('credits_monthly')} added "
+        f"each month, next renewal {pl.get('credits_renew')}. A revealed, verified work email costs about 1 credit "
+        "(2 from a data partner).",
+        f"INSTANTLY LEAD CAP: {pl.get('lead_count')} of {pl.get('lead_limit')} held. Everything found is also copied "
+        "into the Cortex CRM nightly, so leads can be cleared from Instantly when the cap is near.",
+        f"CRM: {fresh} sendable {company['name']} contacts have never been in a campaign.",
+        "SEARCHES ALREADY RUN (Instantly names each list after its filters; never repeat one, vary the criteria to "
+        "reach new people):\n" + ("\n".join(past) or "- none"),
+        "Propose the searches for this month by campaign, following this skill's SOURCING and campaign rules: for "
+        "each, the exact Super Search filters (job titles, locations, industries, company size, keywords, "
+        "exclusions), how many leads to reveal, and the credits it spends, so the month's total uses the credits "
+        "without exceeding what is available. End with the total credits planned. Plain text, numbered."])
+
+
+def credit_watch() -> None:
+    """On the 20th (GST) or later: a month whose credits are untouched raises one notice."""
+    now = datetime.now(_GST)
+    if now.day < 20:
+        return
+    from . import notifications
+    for co in db.query("select c.id, c.slug, c.name from companies c join company_profiles p on p.company_id=c.id "
+                       "where (p.data->'instantly'->>'supersearch')::bool is true"):
+        k = f"supersearch_credits_start:{co['slug']}:{now:%Y-%m}"
+        start = db.setting_get(k)
+        if start is None or db.setting_get(k + ":warned"):
+            continue
+        pl = plan_details()
+        if pl and pl.get("credits_available") is not None and int(pl["credits_available"]) >= int(start):
+            notifications.notify(f"{co['name']}: Super Search credits unused this month",
+                                 f"{pl['credits_available']} credits available and none spent since the 1st; they "
+                                 f"renew {pl.get('credits_renew')}. Run this month's searches from the plan card.",
+                                 priority="high", category="crm", company_id=co["id"],
+                                 dedup_key=f"supersearch_unused:{co['id']}:{now:%Y-%m}")
+            db.setting_set(k + ":warned", True)
+
+
+_LAST_WATCH = {"at": 0.0}
+
+
+def tick() -> None:
+    """Engine loop hook: replies every 5 minutes, the credit watch twice a day."""
+    poll_replies()
+    if time.time() - _LAST_WATCH["at"] > 43200:
+        _LAST_WATCH["at"] = time.time()
+        credit_watch()
+
+
+# ---------------------------------------------------------------- Talk: status
+
+def status(company: dict) -> dict:
+    pl = plan_details()
+    camps = (api("GET", "/campaigns?limit=100") or {}).get("items") or []
+    snd = {a["email"] for a in senders(company["id"])}
+    mine = []
+    names = {0: "draft", 1: "active", 2: "paused", 3: "completed"}
+    for c in camps:
+        try:
+            full = api("GET", f"/campaigns/{c['id']}")
+        except Exception:  # noqa: BLE001
+            continue
+        if snd & set(full.get("email_list") or []) or (not full.get("email_list") and
+                                                         _owns(cfg(company["id"]), c.get("name", "").lower())):
+            mine.append({"id": c["id"], "name": c["name"], "status": names.get(c.get("status"), c.get("status"))})
+    try:
+        an = api("GET", "/campaigns/analytics?" + "&".join(f"ids={m['id']}" for m in mine)) if mine else []
+        by = {a.get("campaign_id"): a for a in (an if isinstance(an, list) else an.get("items") or [])}
+        for m in mine:
+            a = by.get(m["id"]) or {}
+            m.update({k: a.get(k) for k in ("leads_count", "contacted_count", "emails_sent_count", "reply_count",
+                                            "bounced_count", "total_opportunities") if k in a})
+    except Exception:  # noqa: BLE001
+        pass
+    return {"plan": pl, "mailboxes": len(snd), "campaigns": mine}

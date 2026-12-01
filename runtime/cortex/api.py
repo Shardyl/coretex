@@ -2456,6 +2456,20 @@ class RegistrationBody(BaseModel):
     phone: str | None = None
 
 
+@app.post("/api/instantly/webhook/{token}")
+def instantly_webhook(token: str) -> dict:
+    """Instantly's doorbell (reply_received, lead_not_interested). The payload is not trusted for anything: a valid
+    token just makes Cortex read the mailboxes NOW through the API (instantly.poll_replies), which it also does every
+    five minutes on its own. Token = setting `instantly_webhook_token`."""
+    want = db.setting_get("instantly_webhook_token") or ""
+    if not want or not hmac.compare_digest(str(token), str(want)):
+        raise HTTPException(status_code=403, detail="invalid token")
+    from . import instantly
+    import threading as _th
+    _th.Thread(target=lambda: instantly.poll_replies(force=True), daemon=True).start()
+    return {"ok": True}
+
+
 @app.post("/api/intake/registration")
 def intake_registration(body: RegistrationBody, token: str = "", x_token: str = Header(default="")) -> dict:
     """Public webhook for website/store registrations. Auth = a PER-SOURCE token (?token=... or X-Token
@@ -4131,6 +4145,37 @@ SKILL_TOOLS = [
         "budget": {"type": "number", "description": "the Budget-tier price, if he gave one"},
         "note": {"type": "string", "description": "any condition he attached"}},
       "required": ["company", "group", "item", "unit"]}},
+    {"name": "cold_campaign",
+     "description": "Plan a COLD EMAIL CAMPAIGN in Instantly from the company's own CRM contacts. Every suppression "
+                    "is applied by code (bounced, clients, live opportunities, do-not-market, Not interested, opted "
+                    "out, already active in another campaign, our own domains). preview=true (the default) only "
+                    "COUNTS the audience and shows its top titles and companies, so read the numbers back first. "
+                    "preview=false raises ONE approval card: the worker writes the email sequence from the "
+                    "outreach-cold-email-campaigns rules, and approving the card (PIN/biometric) launches it on the "
+                    "company's own Instantly mailboxes. Pass the sample films named in the campaign's rule as "
+                    "media_ids (media library ids). To rebuild an existing Instantly DRAFT campaign (keeping the "
+                    "leads already in it) pass target_campaign_id and filter audience.campaign_name to its name.",
+     "input_schema": {"type": "object", "properties": {
+        "company": {"type": "string"},
+        "name": {"type": "string", "description": "campaign name, e.g. 'Sensa B - Dubai marketing managers Dec 2026'"},
+        "audience": {"type": "object", "description": "filters, all optional: titles[], titles_exclude[], "
+                     "industries[], countries[], companies[], classifications[], lead_sources[], tags[], "
+                     "campaign_name (exact), never_campaigned (bool)"},
+        "media_ids": {"type": "array", "items": {"type": "integer"}, "description": "media library ids of the samples"},
+        "notes": {"type": "string", "description": "Rashad's own words about angle or offer, passed to the writer"},
+        "limit": {"type": "integer", "description": "cap the number of people"},
+        "target_campaign_id": {"type": "string", "description": "an Instantly DRAFT campaign id to rebuild"},
+        "preview": {"type": "boolean", "description": "true = count only (default)"}},
+      "required": ["company"]}},
+    {"name": "instantly_status",
+     "description": "Live Instantly picture for a company: Super Search credits (available, monthly, renewal), the "
+                    "lead cap, its sending mailboxes and its campaigns with sent/reply/bounce numbers.",
+     "input_schema": {"type": "object", "properties": {"company": {"type": "string"}}, "required": ["company"]}},
+    {"name": "supersearch_plan",
+     "description": "Raise this month's Super Search plan card now (it also arrives by itself each month): live "
+                    "credits, the searches already run and the CRM pools, with the searches proposed from the "
+                    "skill's SOURCING rule. The searches themselves are run in the Instantly app for now.",
+     "input_schema": {"type": "object", "properties": {"company": {"type": "string"}}, "required": ["company"]}},
     {"name": "media_library",
      "description": "Search the MEDIA LIBRARY (coretex.uk/media) for our films - the ONLY source for sample "
                     "and example work. Filter by lowercase category slugs (interviews, real-estate, aerial, "
@@ -5169,6 +5214,28 @@ def _exec_skill_tool(name: str, inp: dict, u: dict | None = None) -> str:
         tier = f", Budget tier AED {inp['budget']:,.0f}" if inp.get("budget") else ""
         return (f"Saved to the {inp['company']} rate card: {inp['item']} = {priced}{tier}. "
                 "Every future quotation will use it.")
+    if name in ("cold_campaign", "instantly_status", "supersearch_plan"):
+        from . import instantly
+        co = store.get_company_by_slug(inp.get("company") or "")
+        if not co:
+            return "unknown company " + str(inp.get("company"))
+        try:
+            if name == "instantly_status":
+                return json.dumps(instantly.status(co), default=str)[:6000]
+            if name == "supersearch_plan":
+                sk = store.get_skill_by_key(co["id"], instantly.SKILL_KEY)
+                t = store.create_task(co["id"], sk["id"], "supersearch_plan", {"brief": ""})
+                return f"Super Search plan card #{t['id']} is being written; it lands in the Inbox shortly."
+            spec = inp.get("audience") or {}
+            if inp.get("preview", True):
+                d = instantly.describe(co, spec)
+                return json.dumps({"would_reach": d["count"], **d, "note": "preview only: nothing created"})[:4000]
+            r = instantly.plan_campaign(co, inp.get("name") or "Cold campaign", spec, inp.get("media_ids"),
+                                        inp.get("notes") or "", inp.get("target_campaign_id") or "",
+                                        inp.get("limit"), actor=_talk_author(u) if u else "owner")
+            return json.dumps(r, default=str)[:4000]
+        except Exception as e:  # noqa: BLE001
+            return f"Instantly: {type(e).__name__}: {str(e)[:300]}"
     if name == "media_library":
         co = store.get_company_by_slug(inp["company"])
         if not co:

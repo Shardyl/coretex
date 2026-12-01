@@ -4989,3 +4989,41 @@ shoot needs none), then 10% off the whole quotation.
   location + DFTC, post) vs AI AED 34,000; programme column = the Heaven SEN-2026-0048 shape (16 films, AED 15,000
   a month). Page 2 is a PLACEHOLDER for the Palm Jumeirah AI clip (Jurgita's image is a transfer.it link in her
   27 Oct email). v1 (retainer format, library #1306) superseded. Not yet a Talk tool.
+
+## Instantly cold email through Cortex: campaigns, replies, the monthly Super Search (owner, 1 Dec 2026)
+
+"Let's build all of this": cold campaigns, reply handling and a monthly Super Search reminder so the credits are
+never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the record and the brain.
+- **Config is data:** `company_profiles.data.instantly` = {sender_match (tokens in our sending domains, Sensa
+  ["sensa"]), crm_label ("Sensa"), schedule {days [1-4 = Mon-Thu], from, to, timezone}, replies, supersearch}.
+  A company without it is untouched (Tabscanner/Snap replies still go to the old n8n webhooks). Profile backup
+  `company_profile_3:backup-2026-12-01-instantly`.
+- **Campaigns:** Talk `cold_campaign` (preview=true counts; false raises the card). The audience is carved from
+  `crm_master` with suppression IN CODE (`instantly._where`): bounced, is_client, opted out, do_not_market slug,
+  stage Not interested/Dormant, left-company, not_qualified/freelancer/vendor/recruitment, Instantly bounced or
+  replied or already Active in another campaign, our own domains, and anyone on a deal not Lost/Rejected (by
+  person OR organisation). Card kind `instantly_campaign` (outward, never auto, biometric): the worker writes the
+  sequence on `outreach-cold-email-campaigns` to `SEQUENCE_CONTRACT` (`EMAIL n | DAY d` / `SUBJECT:` / `BODY:`;
+  empty subject = same thread; {{firstName}} {{companyName}}); sample links only from the media ids passed.
+  Approve -> `launch`: parse (a broken format refuses, card stays open), create the campaign (or PATCH a DRAFT
+  passed as `target_campaign_id`, leads already in it kept via skip_if_in_campaign) on every active mailbox of the
+  company, re-carve the audience AT APPROVAL capped by the plan's lead room, upload in 500s, activate, stamp
+  `campaign_name` + status + history on the contacts. Instantly step `delay` = days AFTER that step.
+- **Replies:** `instantly.tick()` in the engine loop: `poll_replies` every 5 min (+ doorbell
+  `POST /api/instantly/webhook/{token}`, setting `instantly_webhook_token`, payload ignored). Only emails after
+  setting `instantly_replies_since` (history never replayed). Each reply is CLAIMED in table `instantly_replies`
+  before handling (webhook and poll never both card it). Haiku verdict on THEIR words (`strip_quoted`):
+  auto_reply -> logged; not_interested -> stage Not interested + interest status (never deleted) + one notice a
+  day listing them; anything else -> contact Engaged, `instantly_reply` card on the same skill (thread history
+  from the API, the mailbox's own name as the sender, the profile booking link), one open card per prospect.
+  Approve -> `POST /emails/reply` from the same mailbox and thread; cc = the skill's compiled envelope `cc_add`
+  (Sensa rule: gino@), bcc = profile + global always_bcc. NOT the profile always_cc: the lane rule names who.
+- **Super Search:** kind `supersearch_plan` (internal) on the unified clock (monthly template per company with
+  supersearch=true). `_run_task` builds its brief LIVE (`supersearch_brief`: credits + renewal, lead cap, every
+  past search from `/lead-lists` names, never-campaigned CRM pool) and the worker proposes the month's searches
+  from the SOURCING rule. `credit_watch` (from the 20th) raises one high notice when the month's credits are
+  untouched. The Super Search CREATE call is still blocked (unnamed required field, memory
+  project_cortex_instantly_plan D2): searches are run in the Instantly app; `instantly_sync.py` (04:00) brings
+  the leads in. Talk `instantly_status` = credits, cap, mailboxes, campaigns with numbers.
+- Regress cases: "a campaign card is read into Instantly steps by code...", "...outward: never auto...", "a cold
+  audience never holds a client...", "a cold reply is judged on their own words...", "the Instantly tools...".

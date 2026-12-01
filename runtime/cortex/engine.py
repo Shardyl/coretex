@@ -38,11 +38,13 @@ EMAIL_KINDS = {"email_reply"}              # an inbound-reply, sent via Gmail on
 EMAIL_SEND_KINDS = {"email_reply", "email_draft"}    # ALL kinds that actually SEND an email on approval
 EMAIL_RENDER_KINDS = EMAIL_KINDS | {"email_draft"}   # rendered as an email (envelope + logo) in the Inbox
 NEVER_AUTO_KINDS = {"newsletter_idea", "newsletter_review", "newsletter_send", "newsletter_test", "email_reply", "email_draft",
-                    "wa_reply", "golf_booking"}  # outward sends always need the owner
+                    "wa_reply", "golf_booking",
+                    "instantly_campaign", "instantly_reply"}  # outward sends always need the owner
 # PUBLIC actions (go OUT to the public) — approving these needs a biometric step-up (see
 # feedback_public_actions_biometric). Internal items use the normal approve. Split by where the action fires:
 _APPROVE_PUBLIC = {"email_reply", "email_draft", "newsletter_idea", "blog", "social_shift", "social_action",
-                   "wa_reply", "youtube_change"}   # the action happens in approve_task
+                   "wa_reply", "youtube_change",
+                   "instantly_campaign", "instantly_reply"}   # the action happens in approve_task
 _CONFIRM_PUBLIC = {"newsletter_review", "newsletter_send", "newsletter_test"}   # the action happens in confirm_send_task
 
 # Phase 3.2 — central kind -> security class (the single source of truth for gating; merged spec §3a).
@@ -68,6 +70,9 @@ KIND_CLASS = {
     "wa_reply": "outward",     # an approved WhatsApp reply the runner types back — goes to a real person
     "golf_booking": "outward",  # a real tee booking on Rashad's own Viya account (golf.py): never auto
     "youtube_change": "outward",  # a film going public, or a public film's details (youtube.py): the owner's call
+    "instantly_campaign": "outward",  # a cold email campaign launched in Instantly to real prospects (instantly.py)
+    "instantly_reply": "outward",     # our reply on an Instantly cold thread, from the same outreach mailbox
+    "supersearch_plan": "internal",   # the month's Super Search plan: nothing spends a credit or sends
     "payment": "money", "invoice_send": "money", "refund": "money",
 }
 
@@ -91,6 +96,9 @@ APPROVE_ACTION = {
     "wa_reply": "Approve & send on WhatsApp",
     "golf_booking": "Approve & book at release",
     "youtube_change": "Approve & change on YouTube",
+    "instantly_campaign": "Approve & launch in Instantly",
+    "instantly_reply": "Approve & send from Instantly",
+    "supersearch_plan": "Approve this month's plan",
     # lead_escalation: an INTERNAL strategic-lead briefing card — nothing sends anywhere; approving only
     # acknowledges the owner is taking the lead over. Deliberately NOT in KIND_CLASS (unknown kinds fail safe
     # to 'outward' = never auto) and not in _APPROVE_PUBLIC (internal ack, no biometric).
@@ -1150,6 +1158,13 @@ def _run_task(task: dict) -> None:
         _run_newsletter_ideation(task, skill, company)
         return
 
+    if task["kind"] == "supersearch_plan" and not (task.get("request") or {}).get("brief_built"):
+        # THE FACTS ARE READ LIVE when the month's card runs (credits, searches already run, CRM pools), never
+        # carried on the recurring template, so the plan is written from this month's numbers.
+        from . import instantly
+        _rq = {**(task.get("request") or {}), "brief": instantly.supersearch_brief(company), "brief_built": True}
+        task = store.update_task(task["id"], request=_rq,
+                                 title=f"Super Search plan: {company['name']}, {datetime.now(_GST):%B %Y}")
     dreq = _request_for_draft(task)   # inbound attachment refs -> data: URLs, drafter's eyes only
     draft = worker.draft(skill, company, dreq)
     if task.get("kind") in ("email_reply", "email_draft"):
@@ -1648,6 +1663,19 @@ def _execute(task: dict, skill: dict, company: dict, actor: str, auto: bool = Fa
         store.update_task(task["id"], status="done")
         store.log_decision(task["id"], skill["id"], actor, "approve", snapshot={"changes": ch})
         return {"sent_to": f"YouTube: {rq.get('watch_url')}"}
+    if task["kind"] in ("instantly_campaign", "instantly_reply"):   # instantly.py: the send happens here, after the gate
+        from . import instantly
+        try:
+            res = (instantly.launch(task, company, actor) if task["kind"] == "instantly_campaign"
+                   else instantly.send_reply(task, company, actor))
+        except Exception as _ie:  # noqa: BLE001 - a failed launch or send must never read as done
+            store.update_task(task["id"], status="awaiting_approval", last_status=str(_ie)[:300])
+            return {"blocked": True, "error": f"Instantly refused it ({str(_ie)[:240]}). The card is still open."}
+        store.log_decision(task["id"], skill["id"], actor, "approve", snapshot={"draft": task.get("draft"), "result": res})
+        if task["kind"] == "instantly_campaign":
+            return {"sent_to": f"Instantly: '{res['name']}' is live, {res['uploaded']:,} leads on {res['senders']} "
+                               f"mailboxes ({res['skipped']:,} skipped by Instantly)", "result": res}
+        return {"sent_to": res["sent_to"]}
     if task["kind"] == "social_relogin":   # acknowledging the re-login clears the logged-out flag so shifts resume
         db.setting_set(f"social_loggedout:{(task.get('request') or {}).get('account', '')}", False)
         store.update_task(task["id"], status="done")
@@ -11392,6 +11420,11 @@ def run(poll_idle: float = 1.0) -> None:
                 nextsteps.tick()        # an item of OURS falling due: the drafted email, or one "To do" notice
             except Exception as _nte:  # noqa: BLE001
                 print(f"[nextsteps] tick: {type(_nte).__name__}: {_nte}", flush=True)
+            try:
+                from . import instantly
+                instantly.tick()        # cold-email replies in our Instantly mailboxes; the Super Search credit watch
+            except Exception as _ie:  # noqa: BLE001
+                print(f"[instantly] tick: {type(_ie).__name__}: {_ie}", flush=True)
             try:
                 autolink_open_cards()   # an open email card whose sender has one live opportunity goes on it
             except Exception:  # noqa: BLE001
