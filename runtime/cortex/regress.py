@@ -3531,6 +3531,17 @@ def _cases():
         b = _in._text({"body": "{'text': 'Hey there,\\n\\nyes please', 'html': ''}"})
         return (_in.strip_quoted(t) == "Thanks, send me the rates and a couple of samples."
                 and b.startswith("Hey there") and "yes please" in b)
+    def _instantly_plan():
+        from . import instantly as _in
+        live = {"subscriptions": {"outreach": {"total_lead_limit": 25000, "current_lead_count": 16186},
+                                  "credits": {"total_credits": 7500, "available_credits": 15000,
+                                              "current_period_end": 1797328808}},
+                "crm": {"available_credits": None}}
+        p = _in.parse_plan(live)
+        return (p["credits_available"] == 15000 and p["credits_monthly"] == 7500 and p["lead_limit"] == 25000
+                and p["lead_count"] == 16186 and p["credits_renew"] and _in.parse_plan({"credits": None}) == {})
+    case("the Super Search credits are read from subscriptions.credits, the real shape of plan-details",
+         "1 Dec 2026 (the first read came back empty: credits are not top-level)", _instantly_plan)
     case("a cold reply is judged on their own words, never on our quoted email under it",
          "owner, 1 Dec 2026 (Instantly emails API body shape)", _instantly_reply_text)
 

@@ -83,15 +83,23 @@ def api(method: str, path: str, body=None, retries: int = 3):
 def plan_details() -> dict:
     """Credits + lead cap, read cleanly (the endpoint is flaky under rapid repeats: retry until non-empty)."""
     for _ in range(3):
-        d = api("GET", "/workspace-billing/plan-details")
-        cr = (d.get("credits") or {})
-        if cr.get("available_credits") is not None:
-            out = d.get("subscriptions", {}).get("outreach", {}) or {}
-            return {"credits_available": cr.get("available_credits"), "credits_monthly": cr.get("total_credits"),
-                    "credits_renew": _ts(cr.get("current_period_end")),
-                    "lead_count": out.get("current_lead_count"), "lead_limit": out.get("total_lead_limit")}
+        out = parse_plan(api("GET", "/workspace-billing/plan-details"))
+        if out:
+            return out
         time.sleep(2)
     return {}
+
+
+def parse_plan(d: dict) -> dict:
+    """Both meters live under `subscriptions` (credits = the Super Search plan, outreach = the lead cap)."""
+    sub = (d or {}).get("subscriptions") or {}
+    cr = sub.get("credits") or (d or {}).get("credits") or {}
+    out = sub.get("outreach") or {}
+    if cr.get("available_credits") is None:
+        return {}
+    return {"credits_available": cr.get("available_credits"), "credits_monthly": cr.get("total_credits"),
+            "credits_renew": _ts(cr.get("current_period_end")),
+            "lead_count": out.get("current_lead_count"), "lead_limit": out.get("total_lead_limit")}
 
 
 def _ts(epoch) -> str:
