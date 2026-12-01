@@ -5027,3 +5027,8 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
   the leads in. Talk `instantly_status` = credits, cap, mailboxes, campaigns with numbers.
 - Regress cases: "a campaign card is read into Instantly steps by code...", "...outward: never auto...", "a cold
   audience never holds a client...", "a cold reply is judged on their own words...", "the Instantly tools...".
+- **A different film in every email (owner, 1 Dec 2026, card 2069 repeated Chair obsession and Lavazza).** The brief
+  lists the films IN ORDER with what the library says (`films_block`: client, ai_production, profile summary);
+  rule "ONE FILM PER EMAIL" on skill 120 (backup `skill120_rules:backup-2026-12-01-films`); Campaign B order =
+  Atlantis 343, DSO 344, Lavazza 334, Chair 329. Talk `cold_campaign(card_id, media_ids)` swaps an open card's
+  films (`set_films`) and redrafts.
