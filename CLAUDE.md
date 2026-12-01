@@ -536,6 +536,8 @@ back button (a `history.pushState` entry, `popstate`), or tapping the same tab c
 scroll restored, then a quiet `render()`. Tapping another tab lets the kept page go. Not a new browser page on
 purpose: in the installed app that opens Chrome outside the app and its PIN. Never route a deal link through
 `go('crm')` again. Cockpit build cortex-v102.
+A list opened with "Show the N" on a grouped card (the calls card) stays open for the session (`OPEN_ND`, `toggleNd`;
+the button reads "Hide the list"), so a refresh or a trip to a deal redraws it open. Cockpit build cortex-v103.
 
 ## Every deck PDF has its Google Slides twin (owner, 23 Nov 2026)
 
