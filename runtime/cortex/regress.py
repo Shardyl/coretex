@@ -3540,6 +3540,21 @@ def _cases():
         p = _in.parse_plan(live)
         return (p["credits_available"] == 15000 and p["credits_monthly"] == 7500 and p["lead_limit"] == 25000
                 and p["lead_count"] == 16186 and p["credits_renew"] and _in.parse_plan({"credits": None}) == {})
+    def _instantly_films():
+        from . import instantly as _in
+        films = [{"id": 343, "title": "Open Your Eyes - Atlantis The Royal", "url": "https://youtu.be/a", "client":
+                  "Atlantis The Royal", "ai": True, "summary": "A dreamlike promotional film"},
+                 {"id": 344, "title": "Dubai Silicon Oasis, District IO", "url": "https://youtu.be/b", "client":
+                  "Dubai Silicon Oasis", "ai": False, "summary": ""}]
+        blk = _in.films_block(films)
+        old = ("Write it.\n\nREAL SAMPLE LINKS you may use (from the media library; never any other link):\n"
+               "- media 334: Lavazza: https://youtu.be/c\n\nBOOKING LINK: x")
+        new = _in._FILMS_RX.sub(lambda m: blk, old, count=1)
+        return (blk.index("343") < blk.index("344") and "in this order" in blk and "A dreamlike" in blk
+                and "AI production: yes" in blk and "334" not in new and "BOOKING LINK: x" in new
+                and new.startswith("Write it.") and "No sample" in _in.films_block([]))
+    case("a cold sequence shows a different film in each email, in the owner's order, described from the library",
+         "owner, 1 Dec 2026 (card 2069 repeated Chair obsession and Lavazza)", _instantly_films)
     case("the Super Search credits are read from subscriptions.credits, the real shape of plan-details",
          "1 Dec 2026 (the first read came back empty: credits are not top-level)", _instantly_plan)
     case("a cold reply is judged on their own words, never on our quoted email under it",

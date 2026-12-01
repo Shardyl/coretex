@@ -268,7 +268,8 @@ def _media(ids) -> list[dict]:
     ids = [int(x) for x in (ids or []) if str(x).strip().isdigit()]
     if not ids:
         return []
-    rows = db.query("select id, title, watch_url, youtube_video_id from media_assets where id = any(%s)", (ids,))
+    rows = db.query("select id, title, watch_url, youtube_video_id, client, ai_production, "
+                    "profile->>'summary' summary from media_assets where id = any(%s)", (ids,))
     by = {r["id"]: r for r in rows}
     out = []
     for i in ids:
@@ -277,8 +278,46 @@ def _media(ids) -> list[dict]:
             url = r.get("watch_url") or (f"https://www.youtube.com/watch?v={r['youtube_video_id']}"
                                           if r.get("youtube_video_id") else "")
             if url:
-                out.append({"id": i, "title": r["title"], "url": url})
+                out.append({"id": i, "title": r["title"], "url": url, "client": r.get("client") or "",
+                            "ai": r.get("ai_production"), "summary": (r.get("summary") or "")[:400]})
     return out
+
+
+def films_block(films: list[dict]) -> str:
+    """The films the writer may use, IN THE ORDER GIVEN, each with what the library says it is, so every email
+    can name and describe its own film truthfully (owner, 1 Dec 2026: a different film in every email)."""
+    if not films:
+        return "No sample links were chosen for this campaign: do not include any film link."
+    lines = []
+    for n, f in enumerate(films, 1):
+        facts = [f"client: {f['client']}" if f.get("client") else "",
+                 {True: "AI production: yes", False: "AI production: not marked in the library"}.get(f.get("ai"), "")]
+        lines.append(f"{n}. media {f['id']}: {f['title']} ({'; '.join(x for x in facts if x)}): {f['url']}"
+                     + (f"\n   What the library says it is: {f['summary']}" if f.get("summary") else ""))
+    return ("REAL SAMPLE FILMS, in this order (from the media library; never any other link, never invent one; "
+            "describe a film only from what is written here):\n" + "\n".join(lines))
+
+
+_FILMS_RX = re.compile(r"(?:REAL SAMPLE (?:LINKS|FILMS).*?|No sample links were chosen[^\n]*)(?=\n\n|\Z)", re.S)
+
+
+def set_films(task_id: int, media_ids) -> dict:
+    """Swap the films on an open campaign card (the brief and the stored ids); the redraft is the caller's
+    correction. Refuses a launched card."""
+    t = store.get_task(task_id)
+    if not t or t.get("kind") != "instantly_campaign":
+        raise ValueError(f"card #{task_id} is not a cold campaign card")
+    if t.get("status") not in ("new", "drafting", "awaiting_approval", "awaiting_correction"):
+        raise ValueError(f"card #{task_id} is {t.get('status')}: its films can no longer change")
+    films = _media(media_ids)
+    rq = dict(t.get("request") or {})
+    brief = rq.get("brief") or ""
+    blk = films_block(films)
+    rq["brief"] = (_FILMS_RX.sub(lambda m: blk, brief, count=1) if _FILMS_RX.search(brief)
+                   else brief + "\n\n" + blk)
+    rq["instantly"] = {**(rq.get("instantly") or {}), "media_ids": [f["id"] for f in films]}
+    store.update_task(task_id, request=rq)
+    return {"films": [f"{f['id']} {f['title']}" for f in films]}
 
 
 def plan_campaign(company: dict, name: str, spec: dict, media_ids=None, notes: str = "",
@@ -315,9 +354,7 @@ def plan_campaign(company: dict, name: str, spec: dict, media_ids=None, notes: s
              + ". Most common titles: " + "; ".join(d["top_titles"][:6])
              + ". Most common companies: " + "; ".join(d["top_companies"][:6]) + ".",
              f"SENT AS: {sender}, from the company's own outreach mailboxes. Sign off as that person." if sender else "",
-             ("REAL SAMPLE LINKS you may use (from the media library; never any other link, never invent one):\n"
-              + "\n".join(f"- media {f['id']}: {f['title']}: {f['url']}" for f in films)) if films else
-             "No sample links were chosen for this campaign: do not include any film link.",
+             films_block(films),
              f"BOOKING LINK (the only booking link you may use): {booking}" if booking else "",
              ("OWNER'S NOTES FOR THIS CAMPAIGN: " + notes) if notes else "",
              "Follow this skill's standing rules for cadence, sender, offer, samples and what we never say.",

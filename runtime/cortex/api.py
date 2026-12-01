@@ -4165,6 +4165,8 @@ SKILL_TOOLS = [
         "notes": {"type": "string", "description": "Rashad's own words about angle or offer, passed to the writer"},
         "limit": {"type": "integer", "description": "cap the number of people"},
         "target_campaign_id": {"type": "string", "description": "an Instantly DRAFT campaign id to rebuild"},
+        "card_id": {"type": "integer", "description": "an open cold campaign card: with media_ids, swaps its films "
+                    "(one per email, in the order given) and redrafts the sequence; nothing else changes"},
         "preview": {"type": "boolean", "description": "true = count only (default)"}},
       "required": ["company"]}},
     {"name": "instantly_status",
@@ -5226,6 +5228,12 @@ def _exec_skill_tool(name: str, inp: dict, u: dict | None = None) -> str:
                 sk = store.get_skill_by_key(co["id"], instantly.SKILL_KEY)
                 t = store.create_task(co["id"], sk["id"], "supersearch_plan", {"brief": ""})
                 return f"Super Search plan card #{t['id']} is being written; it lands in the Inbox shortly."
+            if inp.get("card_id") and inp.get("media_ids"):
+                r = instantly.set_films(int(inp["card_id"]), inp["media_ids"])
+                engine.apply_correction(store.get_task(int(inp["card_id"])),
+                                        "Use these films, a different one in each email, in this order: "
+                                        + ", ".join(r["films"]), infer=False)
+                return json.dumps({"card": inp["card_id"], **r, "note": "films swapped, sequence redrafted"})
             spec = inp.get("audience") or {}
             if inp.get("preview", True):
                 d = instantly.describe(co, spec)
