@@ -3496,14 +3496,15 @@ def _cases():
         out = "\n\nIf this is definitely not of interest, just reply \"out\" and we will not message you again."
         card = ("EMAIL 1 | DAY 0\nSUBJECT: AI films for your next launch\nBODY:\n{{greeting}}\n\nIf {{companyRef}} has "
                 "a launch coming, see https://www.youtube.com/watch?v=abc123def45 for one.\n\nRashad" + out + "\n\n"
-                "EMAIL 2 | DAY 3\nSUBJECT:\nBODY:\n{{greeting}}\n\nA quick follow-up." + out + "\n\n"
-                "EMAIL 3 | DAY 7\nSUBJECT: \nBODY:\n{{greeting}}\n\nOne more.\n\nNot for you? Reply with 'out' and "
-                "that is the last you hear from us.\n\n"
-                "EMAIL 4 | DAY 11\nSUBJECT: Last note\nBODY:\n{{greeting}}\n\nClosing the loop." + out)
+                "EMAIL 2 | DAY 3\nSUBJECT: A launch film in a week\nBODY:\n{{greeting}}\n\nA different film." + out
+                + "\n\nEMAIL 3 | DAY 7\nSUBJECT: Coffee, shot without a camera\nBODY:\n{{greeting}}\n\nAnother.\n\n"
+                "Not for you? Reply with 'out' and that is the last you hear from us.\n\n"
+                "EMAIL 4 | DAY 11\nSUBJECT: Last note\nBODY:\n{{greeting}}\n\nA product story." + out)
         st = _in.parse_sequence(card)
         seq = _in.build_sequence(st)[0]["steps"]
         html = seq[0]["variants"][0]["body"]
-        ok = ([s["day"] for s in st] == [0, 3, 7, 11] and st[1]["subject"] == "" and st[3]["subject"] == "Last note"
+        ok = ([s["day"] for s in st] == [0, 3, 7, 11] and st[1]["subject"] == "A launch film in a week"
+              and st[3]["subject"] == "Last note"
               and [s["delay"] for s in seq] == [3, 4, 4, 1]
               and '<a href="https://www.youtube.com/watch?v=abc123def45">' in html and "{{greeting}}" in html
               and "<div><br /></div>" in html)
@@ -3519,11 +3520,21 @@ def _cases():
                        # the owner's ethics rule: an email without the opt-out never launches
                        g + "{{greeting}}\n\nA film for {{companyRef}}.\n\nRashad",
                        # ...and it sits at the very bottom, after the sign-off (owner, 1 Dec 2026)
-                       g + "{{greeting}}\n\nA film.\n\nJust reply \"out\" and we will not message you again.\n\nRashad"):
+                       g + "{{greeting}}\n\nA film.\n\nJust reply \"out\" and we will not message you again.\n\nRashad",
+                       # every email is a FRESH email (owner, 1 Dec 2026): its own subject, never a chase
+                       g + "{{greeting}}\n\nA.\n\nRashad" + out + "\n\nEMAIL 2 | DAY 3\nSUBJECT:\nBODY:\n{{greeting}}"
+                       "\n\nB.\n\nRashad" + out,
+                       g + "{{greeting}}\n\nA.\n\nRashad" + out + "\n\nEMAIL 2 | DAY 3\nSUBJECT: Re: x\nBODY:\n"
+                       "{{greeting}}\n\nB.\n\nRashad" + out,
+                       g + "{{greeting}}\n\nFollowing up on my note from last week, here is another film.\n\nRashad"
+                       + out):
             try:
                 _in.parse_sequence(broken)
             except ValueError:
                 bad += 1
+        chase_free = not any(_in._CHASE.search(x) for x in (
+            "A short call to show you how.", "Here is what Lavazza did with one product shot.",
+            "If this is definitely not of interest, just reply \"out\" and we will not message you again."))
         optout = (all(_in.is_optout(x) for x in ("out", "Out.", "OUT", " out ", "Stop", "unsubscribe", "remove me",
                                                  "Please remove me!", "not interested"))
                   is False)   # "Please remove me!" is a sentence: the model judges it, the code only takes the bare word
@@ -3531,7 +3542,7 @@ def _cases():
                                                "not interested", "no thanks"))
                 and not any(_in.is_optout(x) for x in ("out of office until Monday", "Sounds good, send it out",
                                                        "Can you tell me more?", "I'm out this week, call me Monday")))
-        return ok and bad == 10 and optout and bare
+        return ok and bad == 13 and optout and bare and chase_free
     case("a campaign card is read into Instantly steps by code, and a card that breaks the format never launches",
          "owner, 1 Dec 2026 (Instantly build)", _instantly_sequence)
 
@@ -3600,6 +3611,9 @@ def _cases():
             "or coalesce(m.newsletter_bounced,false) or coalesce(m.stage,'') = 'Not interested' "
             "or coalesce(m.do_not_market,'[]'::jsonb) @> '[\"sensa\"]'::jsonb "
             "or coalesce(m.instantly_lead_status,'') ilike 'active%%' "
+            # anyone who ever replied to an Instantly campaign (owner, 1 Dec 2026: 135 were still counted cold)
+            "or coalesce(m.instantly_lead_status,'') ilike '%%reply%%' "
+            "or coalesce(m.instantly_interest_status,'') in ('Interested','Reply received','Not interested') "
             "or exists (select 1 from crm_projects p where "
             "(lower(p.contact_email)=lower(m.email) or (m.account_id is not null and p.account_id=m.account_id))) "
             # anyone we have dealt with before (owner, 1 Dec 2026)
@@ -3615,6 +3629,21 @@ def _cases():
          "anyone quoted, a bounce, a no, a do-not-market or our own people",
          "owner, 1 Dec 2026 (Instantly build; 2 past clients, 5 quoted, 21 Lost/Rejected found in card 2069)",
          _instantly_suppression)
+
+    def _instantly_lists():
+        from . import instantly as _in
+        co = _co("sensa")
+        one = _in._where(co, {"campaign_name": "A"})
+        two = _in._where(co, {"campaign_name": ["A", "B"]}, "T")
+        src = inspect.getsource(_in.plan_campaign) + inspect.getsource(_in.launch)
+        return (_in._spec_lists({"campaign_name": ["A", " ", "B"]}) == ["A", "B"]
+                and _in._spec_lists({"campaign_name": "A"}) == ["A"] and _in._spec_lists({}) == []
+                and ["A"] in one[1] and ["T", "A", "B"] in two[1] and ["A", "B"] in two[1]
+                and src.count("stale_lists(") == 2 and _in.stale_lists([]) == [])
+    case("a campaign can combine several lists; a list whose campaign is still running in Instantly is refused, a "
+         "deleted or finished one is free whatever the CRM's stale 'Active' says",
+         "owner, 1 Dec 2026 (Dubai marketing managers + Sensa Agencies Decision Makers, whose campaign was deleted)",
+         _instantly_lists)
 
     def _instantly_reply_text():
         from . import instantly as _in

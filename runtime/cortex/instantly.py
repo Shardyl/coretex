@@ -164,7 +164,7 @@ AUDIENCE_FILTERS = {
     "classifications": "classification is one of (lead, partner, past_client, past_opportunity...)",
     "lead_sources": "lead_source is one of",
     "tags": "carries any of these tags",
-    "campaign_name": "currently filed under this Instantly campaign name (exact)",
+    "campaign_name": "filed under this Instantly list/campaign name (exact), or a list of names",
     "never_campaigned": "never put into any Instantly campaign",
 }
 
@@ -182,6 +182,30 @@ def _own_domains(company_id: int) -> list[str]:
     return sorted(doms)
 
 
+def _spec_lists(spec: dict) -> list[str]:
+    v = (spec or {}).get("campaign_name")
+    vals = v if isinstance(v, (list, tuple)) else [v]
+    return [str(x).strip() for x in vals if x and str(x).strip()]
+
+
+def stale_lists(names) -> list[str]:
+    """The named lists whose Instantly campaign is RUNNING (active or paused) right now, so its people are mid-
+    sequence and may not be pulled into another campaign. A list whose campaign is completed, a draft or deleted
+    is free. Read live: the CRM's 'Active' status outlives a deleted campaign (Sensa Agencies Decision Makers)."""
+    names = [n for n in (names or []) if n]
+    if not names:
+        return []
+    items, after = [], None
+    while True:
+        d = api("GET", "/campaigns?limit=100" + (f"&starting_after={after}" if after else "")) or {}
+        items += d.get("items") or []
+        after = d.get("next_starting_after")
+        if not after or not d.get("items"):
+            break
+    running = {str(c.get("name") or "").strip() for c in items if c.get("status") in (1, 2)}
+    return [n for n in names if n in running]
+
+
 def _where(company: dict, spec: dict, target_campaign: str | None = None) -> tuple[str, list]:
     c = cfg(company["id"])
     label = c.get("crm_label") or company["name"].split()[0]
@@ -197,7 +221,11 @@ def _where(company: dict, spec: dict, target_campaign: str | None = None) -> tup
          "not coalesce(m.quote_sent, false)",
          "coalesce(m.freelancer, '') not ilike 'yes'",
          "coalesce(m.instantly_lead_status, '') not ilike 'bounced%%'",
-         "coalesce(m.instantly_interest_status, '') not in ('Reply received', 'Not interested')",
+         "coalesce(m.instantly_interest_status, '') not in ('Reply received', 'Not interested', 'Interested')",
+         # ANYONE WHO EVER REPLIED to an Instantly campaign (owner, 1 Dec 2026). The 04:00 sync files the reply in the
+         # LEAD status ("Completed | Reply received"), not the interest status, so 135 Sensa people who had replied,
+         # 30 of them "out", still counted as cold. A reply is a conversation: never a cold carve again.
+         "coalesce(m.instantly_lead_status, '') not ilike '%%reply%%'",
          "split_part(lower(m.email), '@', 2) <> all(%s)",
          # ANY deal, open or closed (Lost/Rejected too), by person or by their organisation
          "not exists (select 1 from crm_projects p where "
@@ -207,10 +235,13 @@ def _where(company: dict, spec: dict, target_campaign: str | None = None) -> tup
          "else '[]'::jsonb end) e where e->>'event' = any(%s))"]
     params: list = [f"%{label}%", json.dumps([company["slug"]]), list(NOT_COLD_CLASSES), _own_domains(company["id"]),
                     list(TALKED_EVENTS)]
-    # already active in ANOTHER campaign: never double-sequenced
-    if target_campaign:
-        w.append("(coalesce(m.instantly_lead_status, '') not ilike 'active%%' or m.campaign_name = %s)")
-        params.append(target_campaign)
+    # already active in ANOTHER campaign: never double-sequenced. The lists this campaign is built FROM are not
+    # "another campaign" (the draft being rebuilt, and old lists whose campaign has ended or been deleted in
+    # Instantly: `stale_lists` proves that before a card is raised or launched, since the CRM status goes stale)
+    own = ([target_campaign] if target_campaign else []) + _spec_lists(spec)
+    if own:
+        w.append("(coalesce(m.instantly_lead_status, '') not ilike 'active%%' or m.campaign_name = any(%s))")
+        params.append(own)
     else:
         w.append("coalesce(m.instantly_lead_status, '') not ilike 'active%%'")
 
@@ -236,9 +267,9 @@ def _where(company: dict, spec: dict, target_campaign: str | None = None) -> tup
     if spec.get("tags"):
         w.append("coalesce(m.tags, '[]'::jsonb) ?| %s")
         params.append([str(x) for x in spec["tags"]])
-    if spec.get("campaign_name"):
-        w.append("m.campaign_name = %s")
-        params.append(str(spec["campaign_name"]))
+    if _spec_lists(spec):   # one list name, or several (owner, 1 Dec 2026: marketing managers + agency heads)
+        w.append("m.campaign_name = any(%s)")
+        params.append(_spec_lists(spec))
     if spec.get("never_campaigned"):
         w.append("coalesce(m.campaign_name, '') = ''")
     return " and ".join(w), params
@@ -271,8 +302,12 @@ def describe(company: dict, spec: dict, target_campaign: str | None = None) -> d
 SEQUENCE_CONTRACT = (
     "OUTPUT FORMAT (the send reads it by code, so keep it exactly): one block per email, in order:\n"
     "EMAIL 1 | DAY 0\nSUBJECT: <subject>\nBODY:\n<plain-text body>\n\n"
-    "EMAIL 2 | DAY <n>\nSUBJECT: <subject, or leave empty to continue the same thread>\nBODY:\n<body>\n"
+    "EMAIL 2 | DAY <n>\nSUBJECT: <its own subject>\nBODY:\n<body>\n"
     "...and so on. DAY = days after email 1.\n"
+    "EVERY EMAIL IS A FRESH EMAIL (owner, 1 Dec 2026): each has its OWN subject (never empty, never 'Re:'), so it "
+    "arrives as a new email, not a reply under the last one. Each stands entirely on its own: never refer to an "
+    "earlier email, note or message ('following up', 'my note last week', 'circling back', 'as I mentioned', "
+    "'bumping this', 'in case you missed'), and never assume they read one.\n"
     "PERSONALISATION, filled per person by code; these two are the ONLY merge tags allowed, never in a subject:\n"
     "- {{greeting}} alone on the first line of EVERY body. It becomes 'Hello Sam,' or just 'Hello,' when we do not "
     "have a usable first name. Write no other greeting and never {{firstName}}.\n"
@@ -410,6 +445,10 @@ def plan_campaign(company: dict, name: str, spec: dict, media_ids=None, notes: s
         if tc.get("status") not in (0, None):
             return {"error": f"Instantly campaign '{target_name}' is not a draft (status {tc.get('status')}); "
                              "only a draft can be rebuilt by Cortex."}
+    busy = stale_lists(_spec_lists(spec))
+    if busy:
+        return {"error": "These lists belong to a campaign still running in Instantly, so their people are mid-"
+                         "sequence: " + ", ".join(busy) + ". End or delete that campaign first."}
     d = describe(company, spec, target_name)
     if not d["count"]:
         return {"error": "Nobody sendable matches that audience after suppression.", **d}
@@ -447,6 +486,12 @@ def plan_campaign(company: dict, name: str, spec: dict, media_ids=None, notes: s
             "films": films, **{k: d[k] for k in ("top_titles", "top_companies")}}
 
 
+# a cold email that points back at an earlier one ("following up on my note") reads as a chase (owner, 1 Dec 2026)
+_CHASE = re.compile(r"\b(?:follow(?:ing)?[- ]up|circling back|circle back|bumping|as (?:I|we) mentioned|"
+                    r"(?:my|our) (?:last|previous|earlier|recent) (?:email|note|message|mail)|"
+                    r"(?:last|previous|earlier) (?:email|note|message)|in case (?:you|it) missed|"
+                    r"did ?n[o']?t hear back|have ?n[o']?t heard back|check(?:ing)? in again|resending|re-sharing)\b",
+                    re.I)
 _STEP = re.compile(r"^\s*EMAIL\s+(\d+)\s*\|\s*DAY\s+(\d+)\s*$", re.I | re.M)
 
 
@@ -466,9 +511,13 @@ def parse_sequence(draft: str) -> list[dict]:
         if not body:
             raise ValueError(f"email {m.group(1)} has an empty body")
         steps.append({"day": int(m.group(2)), "subject": (sm.group(1).strip() if sm else ""), "body": body})
-    if not steps[0]["subject"]:
-        raise ValueError("email 1 has no subject")
     for n, s in enumerate(steps, 1):   # a tag Instantly cannot fill for everyone never reaches a prospect
+        # fresh emails, never a chase (owner, 1 Dec 2026): an empty subject threads it under the last one
+        if not s["subject"] or re.match(r"^\s*(?:re|fw|fwd)\s*:", s["subject"], re.I):
+            raise ValueError(f"email {n} has no subject of its own; every email arrives as a fresh email")
+        chase = _CHASE.search(s["body"]) or _CHASE.search(s["subject"])
+        if chase:
+            raise ValueError(f"email {n} refers back to an earlier email ('{chase.group(0)}'); each one stands alone")
         if _TAG.search(s["subject"]):
             raise ValueError(f"email {n}'s subject uses a merge tag; subjects carry none")
         bad = sorted({t for t in _TAG.findall(s["body"]) if t not in MERGE_TAGS})
@@ -587,6 +636,9 @@ def launch(task: dict, company: dict, actor: str = "owner") -> dict:
         cid = camp.get("id")
         if not cid:
             raise RuntimeError(f"Instantly did not return a campaign id: {str(camp)[:200]}")
+    busy = stale_lists(_spec_lists(ic.get("spec") or {}))
+    if busy:
+        raise RuntimeError("a list on this card belongs to a campaign now running in Instantly: " + ", ".join(busy))
     pl = plan_details()
     room = max(0, int(pl.get("lead_limit") or 0) - int(pl.get("lead_count") or 0)) if pl else None
     lim = ic.get("limit")

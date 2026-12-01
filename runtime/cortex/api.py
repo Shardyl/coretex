@@ -4160,7 +4160,8 @@ SKILL_TOOLS = [
         "name": {"type": "string", "description": "campaign name, e.g. 'Sensa B - Dubai marketing managers Dec 2026'"},
         "audience": {"type": "object", "description": "filters, all optional: titles[], titles_exclude[], "
                      "industries[], countries[], companies[], classifications[], lead_sources[], tags[], "
-                     "campaign_name (exact), never_campaigned (bool)"},
+                     "campaign_name (exact list name, or an array of list names to combine), "
+                     "never_campaigned (bool)"},
         "media_ids": {"type": "array", "items": {"type": "integer"}, "description": "media library ids of the samples"},
         "notes": {"type": "string", "description": "Rashad's own words about angle or offer, passed to the writer"},
         "limit": {"type": "integer", "description": "cap the number of people"},
