@@ -5070,3 +5070,7 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
   the reply address on `instantly.engaged_cadence` = [3,7,7,7,30,30] days after our last email. The cockpit's
   "Create opportunity" on the card is the manual route. Profile + rules backups `skill120_rules:backup-2026-12-01-replyflow`.
   Calls are "a short call", never a length (GOAL AND OFFER rule).
+- **Sign-off and opt-out position (owner, 1 Dec 2026).** Cold emails end "Best regards," then just "Rashad", no
+  signature block (SIGN-OFF rule, skill 120, backup `skill120_rules:backup-2026-12-01-signoff`); the opt-out line is
+  the LAST line, after the name (universal rule updated, backup `...-optout-bottom`; `parse_sequence` refuses it
+  anywhere else).
