@@ -3551,13 +3551,21 @@ def _cases():
             "or coalesce(m.newsletter_bounced,false) or coalesce(m.stage,'') = 'Not interested' "
             "or coalesce(m.do_not_market,'[]'::jsonb) @> '[\"sensa\"]'::jsonb "
             "or coalesce(m.instantly_lead_status,'') ilike 'active%%' "
-            "or exists (select 1 from crm_projects p where p.stage not in ('Lost','Rejected') and "
-            "(lower(p.contact_email)=lower(m.email) or (m.account_id is not null and p.account_id=m.account_id))))",
+            "or exists (select 1 from crm_projects p where "
+            "(lower(p.contact_email)=lower(m.email) or (m.account_id is not null and p.account_id=m.account_id))) "
+            # anyone we have dealt with before (owner, 1 Dec 2026)
+            "or coalesce(m.classification,'') in ('past_client','past_opportunity','lead','partner','client') "
+            "or coalesce(m.quote_sent,false) "
+            "or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(m.history)='array' then m.history "
+            "else '[]'::jsonb end) e where e->>'event' in ('inbound_email','email_sent','reply_sent','scrape_merge',"
+            "'inbound_whatsapp','enquiry','meeting_notes')))",
             (em,))
         own = any(e.split("@")[-1] in ("sensa.digital", "skyvision.film", "tabscanner.com") for e in em)
         return (leak or {}).get("n") == 0 and not own
-    case("a cold audience never holds a client, a live opportunity, a bounce, a no, a do-not-market or our own people",
-         "owner, 1 Dec 2026 (Instantly build; skill 120 SOURCING rule)", _instantly_suppression)
+    case("a cold audience never holds a client, any deal (Lost and Rejected too), anyone we have corresponded with, "
+         "anyone quoted, a bounce, a no, a do-not-market or our own people",
+         "owner, 1 Dec 2026 (Instantly build; 2 past clients, 5 quoted, 21 Lost/Rejected found in card 2069)",
+         _instantly_suppression)
 
     def _instantly_reply_text():
         from . import instantly as _in

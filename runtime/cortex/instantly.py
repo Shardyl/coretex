@@ -42,7 +42,13 @@ from . import config, db, profile, store
 API = "https://api.instantly.ai/api/v2"
 SKILL_KEY = "outreach-cold-email-campaigns"
 _GST = timezone(timedelta(hours=4))
-_ENDED_DEAL = ("Lost", "Rejected")
+# Never in a cold carve. Classifications: the people we never market to, and anyone with a relationship on record.
+NOT_COLD_CLASSES = ("not_qualified", "freelancer", "vendor", "recruitment", "past_client", "past_opportunity",
+                    "lead", "partner", "support", "client", "press")
+# History events that prove we have corresponded with the person (crm_master.history)
+TALKED_EVENTS = ("inbound_email", "email_sent", "reply_sent", "inbound_whatsapp", "enquiry", "meeting_notes",
+                 "registration", "scrape_merge", "deal_linked", "deal_created", "deal_stage", "qualified",
+                 "auto_qualified", "instantly_reply", "instantly_not_interested")
 
 
 # ---------------------------------------------------------------- the API
@@ -185,15 +191,22 @@ def _where(company: dict, spec: dict, target_campaign: str | None = None) -> tup
          "not (coalesce(m.do_not_market, '[]'::jsonb) @> %s::jsonb)",
          "coalesce(m.stage, '') not in ('Not interested', 'Dormant/dead')",
          "coalesce(m.lead_status, '') <> 'left-company'",
-         "coalesce(m.classification, '') not in ('not_qualified', 'freelancer', 'vendor', 'recruitment')",
+         # anyone we have had dealings with is never cold-emailed (owner, 1 Dec 2026): a past client or opportunity
+         # from the email history, anyone quoted, anyone who wrote to us, plus the people we never market to
+         "coalesce(m.classification, '') <> all(%s)",
+         "not coalesce(m.quote_sent, false)",
          "coalesce(m.freelancer, '') not ilike 'yes'",
          "coalesce(m.instantly_lead_status, '') not ilike 'bounced%%'",
          "coalesce(m.instantly_interest_status, '') not in ('Reply received', 'Not interested')",
          "split_part(lower(m.email), '@', 2) <> all(%s)",
-         # a live opportunity, by person or by their organisation: never cold-emailed
-         "not exists (select 1 from crm_projects p where p.stage <> all(%s) and "
-         "(lower(p.contact_email) = lower(m.email) or (m.account_id is not null and p.account_id = m.account_id)))"]
-    params: list = [f"%{label}%", json.dumps([company["slug"]]), _own_domains(company["id"]), list(_ENDED_DEAL)]
+         # ANY deal, open or closed (Lost/Rejected too), by person or by their organisation
+         "not exists (select 1 from crm_projects p where "
+         "(lower(p.contact_email) = lower(m.email) or (m.account_id is not null and p.account_id = m.account_id)))",
+         # a record of real correspondence: their email, ours, a WhatsApp, a meeting, the email-history scrape
+         "not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(m.history) = 'array' then m.history "
+         "else '[]'::jsonb end) e where e->>'event' = any(%s))"]
+    params: list = [f"%{label}%", json.dumps([company["slug"]]), list(NOT_COLD_CLASSES), _own_domains(company["id"]),
+                    list(TALKED_EVENTS)]
     # already active in ANOTHER campaign: never double-sequenced
     if target_campaign:
         w.append("(coalesce(m.instantly_lead_status, '') not ilike 'active%%' or m.campaign_name = %s)")
