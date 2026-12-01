@@ -279,9 +279,9 @@ SEQUENCE_CONTRACT = (
     "- {{companyRef}} for their company, mid-sentence only, where 'your team' would read just as naturally (it "
     "becomes the company name, or 'your team' when we do not have one). Never start a sentence with it, never "
     "write {{companyName}}, never 'at {{companyRef}}' or a possessive of it.\n"
-    "OPT-OUT, in EVERY email, as its own short line just before the sign-off: tell them that if this is "
-    "definitely not of interest they can just reply \"out\" and we will not message them again (the skill's rules "
-    "give the wording).\n"
+    "OPT-OUT, in EVERY email, as the LAST line of the body, AFTER the sign-off and the name (a blank line above "
+    "it): tell them that if this is definitely not of interest they can just reply \"out\" and we will not message "
+    "them again (the skill's rules give the wording).\n"
     "Plain text only (no markdown, no HTML): blank lines between paragraphs, links written out in full. Nothing "
     "before EMAIL 1 and nothing after the last body.")
 
@@ -479,6 +479,9 @@ def parse_sequence(draft: str) -> list[dict]:
             raise ValueError(f"email {n} does not open with {{greeting}} on its first line")
         if not _OPTOUT_LINE.search(s["body"]):
             raise ValueError(f"email {n} has no opt-out line (reply \"out\" and we will not message them again)")
+        _last = [ln for ln in s["body"].splitlines() if ln.strip()][-1]
+        if not _OPTOUT_LINE.search(_last):   # owner, 1 Dec 2026: after the sign-off, at the very bottom
+            raise ValueError(f"email {n}'s opt-out line is not the last line, after the sign-off")
     days = [s["day"] for s in steps]
     if days != sorted(days):
         raise ValueError("the DAY numbers are not in order")

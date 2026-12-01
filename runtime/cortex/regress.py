@@ -3481,7 +3481,7 @@ def _cases():
         from . import instantly as _in
         out = "\n\nIf this is definitely not of interest, just reply \"out\" and we will not message you again."
         card = ("EMAIL 1 | DAY 0\nSUBJECT: AI films for your next launch\nBODY:\n{{greeting}}\n\nIf {{companyRef}} has "
-                "a launch coming, see https://www.youtube.com/watch?v=abc123def45 for one." + out + "\n\nRashad\n\n"
+                "a launch coming, see https://www.youtube.com/watch?v=abc123def45 for one.\n\nRashad" + out + "\n\n"
                 "EMAIL 2 | DAY 3\nSUBJECT:\nBODY:\n{{greeting}}\n\nA quick follow-up." + out + "\n\n"
                 "EMAIL 3 | DAY 7\nSUBJECT: \nBODY:\n{{greeting}}\n\nOne more.\n\nNot for you? Reply with 'out' and "
                 "that is the last you hear from us.\n\n"
@@ -3503,7 +3503,9 @@ def _cases():
                        "EMAIL 1 | DAY 0\nSUBJECT: For {{companyRef}}\nBODY:\n{{greeting}}\n\nx",
                        g + "Hi there,\n\n{{greeting}}",
                        # the owner's ethics rule: an email without the opt-out never launches
-                       g + "{{greeting}}\n\nA film for {{companyRef}}.\n\nRashad"):
+                       g + "{{greeting}}\n\nA film for {{companyRef}}.\n\nRashad",
+                       # ...and it sits at the very bottom, after the sign-off (owner, 1 Dec 2026)
+                       g + "{{greeting}}\n\nA film.\n\nJust reply \"out\" and we will not message you again.\n\nRashad"):
             try:
                 _in.parse_sequence(broken)
             except ValueError:
@@ -3515,7 +3517,7 @@ def _cases():
                                                "not interested", "no thanks"))
                 and not any(_in.is_optout(x) for x in ("out of office until Monday", "Sounds good, send it out",
                                                        "Can you tell me more?", "I'm out this week, call me Monday")))
-        return ok and bad == 9 and optout and bare
+        return ok and bad == 10 and optout and bare
     case("a campaign card is read into Instantly steps by code, and a card that breaks the format never launches",
          "owner, 1 Dec 2026 (Instantly build)", _instantly_sequence)
 
