@@ -1559,6 +1559,15 @@ def _cases():
                 and "addEventListener('popstate'" in web and 'onclick="dealBack()" aria-label="Back"' in web
                 and "if(tab==='deal')" in web
                 and "go('crm');setTimeout(()=>openProject(" not in web)   # no deal link leaves the card's tab any more
+    def _crm_sheet():
+        web = open(os.path.join(os.path.dirname(__file__), "..", "..", "web", "index.html"), encoding="utf-8").read()
+        od = web[web.index("function openDeal("):]
+        od = od[:od.index(chr(10) + "}" + chr(10))]
+        return ("if(tab==='crm') return openProject(id);" not in od      # the CRM list is kept under the deal too
+                and "async function crmListRefresh(" in web and "else crmListRefresh(ds.y);" in web)
+    case("a deal opened from the Opportunities or Projects list opens over it; Back returns to the same place",
+         "owner 1 Dec: 'if I click into one and I go back, it takes me back to the same place on the page'",
+         _crm_sheet)
     case("a card's opened list stays open through a refresh and a trip to a deal",
          "owner 1 Dec: 'it takes me back to where the card is, but the card closes again'",
          lambda: "const OPEN_ND=new Set()" in open(os.path.join(os.path.dirname(__file__), "..", "..", "web",

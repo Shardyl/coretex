@@ -538,6 +538,11 @@ purpose: in the installed app that opens Chrome outside the app and its PIN. Nev
 `go('crm')` again. Cockpit build cortex-v102.
 A list opened with "Show the N" on a grouped card (the calls card) stays open for the session (`OPEN_ND`, `toggleNd`;
 the button reads "Hide the list"), so a refresh or a trip to a deal redraws it open. Cockpit build cortex-v103.
+The CRM tab opens deals the same way (owner, 1 Dec 2026: "if I click into one and I go back, it takes me back to the
+same place on the page"): the Opportunities / Projects list, a contact, an organisation or the review page is kept
+under the deal. On Back the CRM page is NEVER redrawn by `render()` (that would wipe a contact page or a search);
+`crmListRefresh` re-fetches only the Opportunities / Projects rows into `#crmbody`, height held, place restored, so an
+edit made on the deal shows on its row. Cockpit build cortex-v104.
 
 ## Every deck PDF has its Google Slides twin (owner, 23 Nov 2026)
 

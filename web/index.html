@@ -357,7 +357,7 @@ textarea{min-height:120px;resize:vertical;line-height:1.5}
 // THE APP KNOWS ITS OWN VERSION (14 Oct 2026). An open app runs the code it loaded; after a deploy it must reload,
 // never post an old form to a server that has moved on (Gino's old create form had no contact fields). Keep equal to
 // sw.js CACHE; the server reads this line and refuses writes from any other build.
-const APP_BUILD = 'cortex-v103';
+const APP_BUILD = 'cortex-v104';
 const API = localStorage.getItem('cortex_api') || (location.hostname.match(/^(localhost|127|192|file)/)||location.protocol==='file:' ? '' : '');
 let token = localStorage.getItem('cortex_token') || '';
 let tab = 'talk', companies = [], skills = {}, demo = false;
@@ -617,13 +617,14 @@ function go(t){ if(t!=='talk'&&freeOn) freeStop();
 // A deal opened from the Inbox, the Calendar or Talk opens OVER that tab: the tab's page is kept as it is (hidden, not
 // redrawn), the deal is drawn in its place, and Back (the deal's back arrow, the phone's back button, or tapping the
 // same tab) puts the tab back exactly where it was, then refreshes it quietly. Every deal-page function keeps working
-// unchanged because the sheet IS #view while it is open; the kept page waits as #viewStash. From the CRM tab a deal
-// opens normally. A real new browser page would leave the installed app (and its PIN) on a phone.
+// unchanged because the sheet IS #view while it is open; the kept page waits as #viewStash. The CRM tab works the same
+// way (owner, 1 Dec 2026: "if I click into one and I go back, it takes me back to the same place on the page"): the
+// Opportunities / Projects list is kept, and on Back only its rows are refreshed in place (crmListRefresh), never
+// redrawn from Loading. A real new browser page would leave the installed app (and its PIN) on a phone.
 let DEAL_SHEET=null, IGNORE_POP=false;
 function openDeal(id){
   id=+id; if(!id) return;
   if(DEAL_SHEET){ DEAL_SHEET.id=id; return openProject(id); }
-  if(tab==='crm') return openProject(id);
   const sc=pageScroller(), v=document.getElementById('view');
   DEAL_SHEET={id, tab, y:sc.scrollTop||0, pushed:false};
   v.id='viewStash'; v.style.display='none';
@@ -641,7 +642,9 @@ function closeDealSheet(fromPop){
   if(kept){ if(sheet) sheet.remove(); kept.id='view'; kept.style.display=''; }
   tab=ds.tab;
   pageScroller().scrollTop=ds.y;
-  requestAnimationFrame(()=>{ pageScroller().scrollTop=ds.y; render(); });   // render() keeps the place
+  requestAnimationFrame(()=>{ pageScroller().scrollTop=ds.y;
+    if(tab!=='crm') render();                  // render() keeps the place
+    else crmListRefresh(ds.y); });             // CRM: the kept page may be a contact, an organisation or a search; never redraw it
   if(ds.pushed && !fromPop){ IGNORE_POP=true; try{ history.back(); }catch(e){ IGNORE_POP=false; } }
   return true;
 }
@@ -651,6 +654,15 @@ function leaveDealSheet(){   // going to another tab from the sheet: the kept pa
   const kept=document.getElementById('viewStash'); if(kept) kept.remove();
   const v=document.getElementById('view'); if(v) delete v.dataset.sheet;
   if(ds.pushed){ IGNORE_POP=true; try{ history.back(); }catch(e){ IGNORE_POP=false; } }
+}
+async function crmListRefresh(y){   // back on the Opportunities / Projects list: fresh rows, same place, no Loading flash
+  const v=document.getElementById('view'), b=v&&v.querySelector('#crmbody');
+  if(!b||!v.querySelector('.crmseg')||(crmView!=='opps'&&crmView!=='projects')) return;
+  const co=document.getElementById('coSel').value;
+  v.style.minHeight=v.offsetHeight+'px';
+  try{ await (crmView==='opps'?renderOpps(b,co):renderProjects(b,co)); }catch(e){}
+  v.style.minHeight='';
+  if(tab==='crm'&&!DEAL_SHEET) pageScroller().scrollTop=y;
 }
 function dealBack(){ if(!closeDealSheet()) go('crm'); }
 window.addEventListener('popstate',()=>{ if(IGNORE_POP){ IGNORE_POP=false; return; } if(DEAL_SHEET) closeDealSheet(true); });
