@@ -266,8 +266,22 @@ SEQUENCE_CONTRACT = (
     "- {{companyRef}} for their company, mid-sentence only, where 'your team' would read just as naturally (it "
     "becomes the company name, or 'your team' when we do not have one). Never start a sentence with it, never "
     "write {{companyName}}, never 'at {{companyRef}}' or a possessive of it.\n"
+    "OPT-OUT, in EVERY email, as its own short line just before the sign-off: tell them that if this is "
+    "definitely not of interest they can just reply \"out\" and we will not message them again (the skill's rules "
+    "give the wording).\n"
     "Plain text only (no markdown, no HTML): blank lines between paragraphs, links written out in full. Nothing "
     "before EMAIL 1 and nothing after the last body.")
+
+# THE OPT-OUT IS A GUARANTEE, NOT A STYLE (owner, 1 Dec 2026: "we should be ethical ... respond with out, and we won't
+# message you anymore"). Every email must offer it, and a reply that says only that is honoured by code, never left to
+# a model's reading.
+_OPTOUT_LINE = re.compile(r"\b(?:reply|respond|answer)\b[^\n]{0,60}?[\"'“‘]?\bout\b[\"'”’]?", re.I)
+_OPTOUT_REPLY = re.compile(r"^\W*(?:out|opt[\s-]?out|stop|unsubscribe|remove(?:\s+me)?|take me off(?:\s+your list)?|"
+                           r"no thanks?|not interested)\W*$", re.I)
+
+
+def is_optout(text: str) -> bool:
+    return bool(_OPTOUT_REPLY.match((text or "").strip()[:80]))
 
 # The only merge tags a Cortex sequence may use. Instantly leaves a field EMPTY when a lead has no value
 # ("Hello ,", a missing company), so the person's words are computed by code per lead (`lead_vars`) and always
@@ -450,6 +464,8 @@ def parse_sequence(draft: str) -> list[dict]:
                              "{{companyRef}} are filled for every person")
         if not s["body"].lstrip().startswith("{{greeting}}"):
             raise ValueError(f"email {n} does not open with {{greeting}} on its first line")
+        if not _OPTOUT_LINE.search(s["body"]):
+            raise ValueError(f"email {n} has no opt-out line (reply \"out\" and we will not message them again)")
     days = [s["day"] for s in steps]
     if days != sorted(days):
         raise ValueError("the DAY numbers are not in order")
@@ -716,7 +732,7 @@ def _handle(co: dict, e: dict, lead: str) -> str:
     from . import crm, notifications
     text = strip_quoted(_text(e)) or _text(e)
     subj = e.get("subject") or ""
-    v = classify(subj, text)
+    v = ({"verdict": "not_interested", "why": "replied to opt out"} if is_optout(text) else classify(subj, text))
     name = ""
     try:
         fj = e.get("from_address_json")

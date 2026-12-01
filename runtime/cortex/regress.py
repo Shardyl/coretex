@@ -3470,11 +3470,13 @@ def _cases():
     # --- Instantly through Cortex (owner, 1 Dec 2026: campaigns, replies, the monthly Super Search)
     def _instantly_sequence():
         from . import instantly as _in
+        out = "\n\nIf this is definitely not of interest, just reply \"out\" and we will not message you again."
         card = ("EMAIL 1 | DAY 0\nSUBJECT: AI films for your next launch\nBODY:\n{{greeting}}\n\nIf {{companyRef}} has "
-                "a launch coming, see https://www.youtube.com/watch?v=abc123def45 for one.\n\nRashad\n\n"
-                "EMAIL 2 | DAY 3\nSUBJECT:\nBODY:\n{{greeting}}\n\nA quick follow-up.\n\n"
-                "EMAIL 3 | DAY 7\nSUBJECT: \nBODY:\n{{greeting}}\n\nOne more.\n\n"
-                "EMAIL 4 | DAY 11\nSUBJECT: Last note\nBODY:\n{{greeting}}\n\nClosing the loop.")
+                "a launch coming, see https://www.youtube.com/watch?v=abc123def45 for one." + out + "\n\nRashad\n\n"
+                "EMAIL 2 | DAY 3\nSUBJECT:\nBODY:\n{{greeting}}\n\nA quick follow-up." + out + "\n\n"
+                "EMAIL 3 | DAY 7\nSUBJECT: \nBODY:\n{{greeting}}\n\nOne more.\n\nNot for you? Reply with 'out' and "
+                "that is the last you hear from us.\n\n"
+                "EMAIL 4 | DAY 11\nSUBJECT: Last note\nBODY:\n{{greeting}}\n\nClosing the loop." + out)
         st = _in.parse_sequence(card)
         seq = _in.build_sequence(st)[0]["steps"]
         html = seq[0]["variants"][0]["body"]
@@ -3490,12 +3492,21 @@ def _cases():
                        # the owner's "Hello company name" fault: a tag Instantly leaves blank never launches
                        g + "Hello {{firstName}},\n\nx", g + "{{greeting}}\n\nFor {{companyName}} we can help.",
                        "EMAIL 1 | DAY 0\nSUBJECT: For {{companyRef}}\nBODY:\n{{greeting}}\n\nx",
-                       g + "Hi there,\n\n{{greeting}}"):
+                       g + "Hi there,\n\n{{greeting}}",
+                       # the owner's ethics rule: an email without the opt-out never launches
+                       g + "{{greeting}}\n\nA film for {{companyRef}}.\n\nRashad"):
             try:
                 _in.parse_sequence(broken)
             except ValueError:
                 bad += 1
-        return ok and bad == 8
+        optout = (all(_in.is_optout(x) for x in ("out", "Out.", "OUT", " out ", "Stop", "unsubscribe", "remove me",
+                                                 "Please remove me!", "not interested"))
+                  is False)   # "Please remove me!" is a sentence: the model judges it, the code only takes the bare word
+        bare = (all(_in.is_optout(x) for x in ("out", "Out.", "OUT", " out ", "Stop", "unsubscribe", "remove me",
+                                               "not interested", "no thanks"))
+                and not any(_in.is_optout(x) for x in ("out of office until Monday", "Sounds good, send it out",
+                                                       "Can you tell me more?", "I'm out this week, call me Monday")))
+        return ok and bad == 9 and optout and bare
     case("a campaign card is read into Instantly steps by code, and a card that breaks the format never launches",
          "owner, 1 Dec 2026 (Instantly build)", _instantly_sequence)
 
