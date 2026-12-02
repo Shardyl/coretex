@@ -587,6 +587,68 @@ def campaign_leads(cid: str) -> list[dict]:
             return items
 
 
+_NEVER_MOVE = (-1, -2, -3)    # bounced, unsubscribed, skipped: never put back in front of a campaign
+
+
+def workspace_leads() -> list[dict]:
+    """Every lead record in the workspace (campaign leads AND lead-list leads), paged."""
+    items, after = [], None
+    while True:
+        b = {"limit": 100}
+        if after:
+            b["starting_after"] = after
+        d = api("POST", "/leads/list", b)
+        items += d.get("items") or []
+        after = d.get("next_starting_after")
+        if not after or not d.get("items"):
+            return items
+
+
+def _wait_job(job: dict, timeout: int = 900) -> str:
+    jid = (job or {}).get("id")
+    if not jid:
+        return "unknown"
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        try:
+            st = (api("GET", f"/background-jobs/{jid}") or {}).get("status") or ""
+        except RuntimeError:
+            st = ""
+        if st in ("success", "failed", "completed", "error"):
+            return st
+        time.sleep(5)
+    return "timeout"
+
+
+def move_into(cid: str, emails) -> dict:
+    """PEOPLE INSTANTLY ALREADY HOLDS ARE MOVED, NOT UPLOADED (2 Dec 2026, card 2069). `/leads/add` skips anyone the
+    workspace already has, so ~4,000 agency heads sitting in an old paused campaign were silently left out. This
+    moves each one's existing record into `cid` (from its campaign, else its lead list; a moved lead starts the new
+    sequence as active), never a bounced, unsubscribed or skipped one. Returns {moved, refused, jobs}."""
+    want = {e.strip().lower() for e in emails if e}
+    if not want:
+        return {"moved": 0, "refused": [], "jobs": []}
+    src: dict[tuple, list] = {}
+    refused, chosen = [], set()
+    for ld in workspace_leads():
+        em = (ld.get("email") or "").strip().lower()
+        if em not in want or em in chosen or ld.get("campaign") == cid:
+            continue
+        if ld.get("status") in _NEVER_MOVE:
+            refused.append(em)
+            continue
+        key = ("campaign", ld["campaign"]) if ld.get("campaign") else (("list_id", ld["list_id"]) if ld.get("list_id") else None)
+        if key:
+            src.setdefault(key, []).append(ld["id"])
+            chosen.add(em)
+    jobs = []
+    for (field, sid), ids in src.items():
+        for i in range(0, len(ids), 1000):
+            j = api("POST", "/leads/move", {"ids": ids[i:i + 1000], field: sid, "to_campaign_id": cid})
+            jobs.append(_wait_job(j))
+    return {"moved": len(chosen), "refused": sorted(set(refused) - chosen), "jobs": jobs}
+
+
 def launch_bg(task: dict, company: dict, actor: str = "owner") -> None:
     """Launch on a thread: re-checking a draft's leads one by one takes minutes. The card shows 'sending' until a
     notice says it is live, or it goes back to the Inbox saying why (nothing is started on a failure)."""
@@ -598,7 +660,9 @@ def launch_bg(task: dict, company: dict, actor: str = "owner") -> None:
             r = launch(task, company, actor)
             notifications.notify(f"Live in Instantly: {r['name']}",
                                  f"{r['carved']:,} people on {r['senders']} mailboxes, {r['steps']} emails. "
-                                 f"{r['uploaded']:,} uploaded, {r.get('removed', 0):,} suppressed leads taken out of the "
+                                 f"{r.get('in_campaign', r['carved']):,} in the campaign ({r['uploaded']:,} uploaded, "
+                                 f"{r.get('moved', 0):,} moved in from older campaigns or lists), "
+                                 f"{r.get('removed', 0):,} suppressed leads taken out of the "
                                  f"draft, {r.get('fixed', 0):,} given their greeting and company fields.",
                                  category="approval", company_id=company["id"], target_type="task", target_id=str(task["id"]))
         except Exception as e:  # noqa: BLE001
@@ -658,6 +722,9 @@ def launch(task: dict, company: dict, actor: str = "owner") -> dict:
         r = api("POST", "/leads/add", {"campaign_id": cid, "skip_if_in_campaign": True, "leads": batch})
         uploaded += int(r.get("leads_uploaded") or 0)
         skipped += int(r.get("skipped_count") or 0) + int(r.get("duplicated_leads") or 0) + int(r.get("in_blocklist") or 0)
+    # anyone the upload skipped because Instantly already holds them (an old campaign, a Super Search list) is MOVED in
+    have = {(ld.get("email") or "").strip().lower() for ld in campaign_leads(cid)}
+    mv = move_into(cid, set(want) - have) if set(want) - have else {"moved": 0, "refused": []}
     # EVERY LEAD IN THE CAMPAIGN IS CHECKED BEFORE IT STARTS: a draft's existing leads were not uploaded by us, so a
     # suppressed person still in it is REMOVED (stays in the CRM), and anyone missing the personal fields gets them.
     removed = fixed = 0
@@ -677,13 +744,21 @@ def launch(task: dict, company: dict, actor: str = "owner") -> dict:
         if any(pay.get(k) != v for k, v in want[em].items()):
             api("PATCH", f"/leads/{ld['id']}", {"custom_variables": want[em]})   # merges; other fields kept
             fixed += 1
-    missing = [ld.get("email") for ld in campaign_leads(cid)
+    final = campaign_leads(cid)
+    missing = [ld.get("email") for ld in final
                if any(not str((ld.get("payload") or {}).get(k) or "").strip() for k in MERGE_TAGS)]
     if missing:
         raise RuntimeError(f"{len(missing)} leads still have no greeting/company field (e.g. {missing[0]}); "
                            "the campaign was NOT started")
+    # THE CAMPAIGN HOLDS WHO THE CARD SAYS, OR IT DOES NOT START (2 Dec 2026: 2069 went live with 1,099 of 5,098 and
+    # reported success). Only bounced/unsubscribed people Instantly refuses to move may be short.
+    inside = {(ld.get("email") or "").strip().lower() for ld in final} & set(want)
+    allowed = len(set(mv.get("refused") or []))
+    if len(inside) < len(want) - allowed:
+        raise RuntimeError(f"the campaign holds {len(inside):,} of the {len(want):,} people on the card "
+                           f"({len(want) - len(inside):,} could not be added); it was NOT started")
     api("POST", f"/campaigns/{cid}/activate", {})
-    emails = [p["email"] for p in people]
+    emails = sorted(inside)
     if emails:   # the CRM knows who is in which campaign at once; the 04:00 sync then tracks their status
         db.execute("update crm_master set campaign_name=%s, instantly_lead_status='Active | Not yet contacted', "
                    "history = coalesce(history,'[]'::jsonb) || %s::jsonb, updated_at=now() "
@@ -693,7 +768,8 @@ def launch(task: dict, company: dict, actor: str = "owner") -> dict:
                     [e.lower() for e in emails]))
     res = {"campaign_id": cid, "name": body["name"], "uploaded": uploaded, "skipped": skipped,
            "carved": len(people), "senders": len(snd), "steps": len(steps), "activated_by": actor,
-           "removed": removed, "fixed": fixed}
+           "removed": removed, "fixed": fixed, "moved": mv.get("moved", 0), "in_campaign": len(inside),
+           "refused": len(mv.get("refused") or [])}
     store.update_task(task["id"], status="done", request={**rq, "instantly": {**ic, "launched": res}})
     return res
 

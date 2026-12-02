@@ -3638,6 +3638,33 @@ def _cases():
          "owner, 1 Dec 2026 (Instantly build; 2 past clients, 5 quoted, 21 Lost/Rejected found in card 2069)",
          _instantly_suppression)
 
+    def _instantly_move():
+        from . import instantly as _in
+        calls = []
+        fake = [{"id": "1", "email": "a@x.com", "campaign": "OLD", "status": 3},
+                {"id": "2", "email": "b@x.com", "campaign": "OLD", "status": -1},     # bounced: never moved
+                {"id": "3", "email": "c@x.com", "campaign": None, "list_id": "L1", "status": 0},
+                {"id": "4", "email": "d@x.com", "campaign": "LIVE", "status": 1},    # already in: left alone
+                {"id": "5", "email": "a@x.com", "campaign": None, "list_id": "L1", "status": 0}]
+        o_ws, o_api, o_wait = _in.workspace_leads, _in.api, _in._wait_job
+        try:
+            _in.workspace_leads = lambda: fake
+            _in.api = lambda m, p, b=None, **k: calls.append((p, b)) or {"id": "j"}
+            _in._wait_job = lambda j, timeout=900: "success"
+            r = _in.move_into("LIVE", ["A@x.com", "b@x.com", "c@x.com", "d@x.com"])
+        finally:
+            _in.workspace_leads, _in.api, _in._wait_job = o_ws, o_api, o_wait
+        bodies = [b for p, b in calls if p == "/leads/move"]
+        src = inspect.getsource(_in.launch)
+        return (r["moved"] == 2 and r["refused"] == ["b@x.com"]
+                and {"ids": ["1"], "campaign": "OLD", "to_campaign_id": "LIVE"} in bodies
+                and {"ids": ["3"], "list_id": "L1", "to_campaign_id": "LIVE"} in bodies and len(bodies) == 2
+                and "move_into(" in src and "was NOT started" in src and "emails = sorted(inside)" in src)
+    case("people Instantly already holds are MOVED into a new campaign (never a bounced one), and a campaign that "
+         "holds fewer people than its card is not started",
+         "card 2069, 2 Dec 2026 (3,999 agency heads skipped, launched with 1,099, reported as success)",
+         _instantly_move)
+
     def _instantly_lists():
         from . import instantly as _in
         co = _co("sensa")
