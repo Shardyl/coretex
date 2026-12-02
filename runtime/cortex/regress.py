@@ -169,6 +169,12 @@ def _cases():
     case("weekday corrected against the calendar", "card 1110",
          lambda: "Monday 12 October 2026" in engine._fix_weekdays(
              "The deadline is Wednesday 12 October 2026.", datetime(2026, 10, 7, tzinfo=timezone.utc))[0])
+    case("a past date's right weekday is left alone (no year, nearest-ahead is next year)", "card 2079",
+         lambda: "Wednesday the 4th of March" in engine._fix_weekdays(
+             "Back in February you suggested Wednesday the 4th of March at 13:00.",
+             datetime(2026, 12, 2, tzinfo=timezone.utc))[0]
+         and "Thursday 3 December" in engine._fix_weekdays("I have Wednesday 3 December free.",
+                                                            datetime(2026, 12, 2, tzinfo=timezone.utc))[0])
 
     # --- structural guarantees
     case("the silence-chase list is retired", "Ekaterina, card 1180",

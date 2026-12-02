@@ -522,6 +522,14 @@ def _fix_weekdays(text: str, now: datetime | None = None) -> tuple[str, list[str
             else:
                 cands = [date(now.year + k, mon, d) for k in (-1, 0, 1)]
                 real = next((c for c in cands if (c - now).days >= -60), cands[-1])
+                # A PAST DATE IS ALSO A DATE (2 Dec 2026, card 2079): "Back in February you suggested Wednesday 4th of
+                # March" was "corrected" to Thursday, because the nearest-ahead 4 March is 2027. When the next
+                # occurrence is more than 60 days off and the weekday is right for the same date in the past year,
+                # the writer meant the past one: left alone. A near date ("Wednesday 3 December" on 2 Dec) is still fixed.
+                _said = next(i for i, w in enumerate(_WD) if w.startswith(wd_txt.lower().rstrip(".")[:3]))
+                _past = next((c for c in reversed(cands) if c < now), None)
+                if (real - now).days > 60 and _past and (now - _past).days <= 366 and _past.weekday() == _said:
+                    return m.group(0)
         except (StopIteration, ValueError):
             return m.group(0)
         want = _WD[real.weekday()]
