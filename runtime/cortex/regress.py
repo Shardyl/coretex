@@ -2882,6 +2882,8 @@ def _cases():
                   and "last.it.note?" in m and '"note": str(it.get("note") or "")[:300]' in fc)
          (open(_web + "/fitness/calisthenics.js", encoding="utf-8").read(),
           open(_web + "/../runtime/cortex/fitness_calisthenics.py", encoding="utf-8").read()))
+    case("the weekly Zone 2 target is 2 hours", "zone 2 120 2 Dec",
+         lambda: "const ZONE2_WEEK_MIN=120;" in open(_web + "/fitness/index.html", encoding="utf-8").read())
     case("a 15 minute watch elliptical files on the 15-minute JGE preset, 30 on the 30", "elliptical 15 1 Dec",
          lambda: [_fit._elliptical_preset(m) for m in (15.2, 22.9, 30.0, 45.0, 67.5)]
          == ["id_jge_z2_15", "id_jge_z2_15", "id_1kgluk8k", "id_88zxee26", "id_n6yi12xi"])
