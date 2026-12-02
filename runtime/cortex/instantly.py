@@ -741,8 +741,10 @@ def _text(e: dict) -> str:
 
 
 def strip_quoted(text: str) -> str:
-    """Their own words only: cut at the first quoted-history marker."""
-    cut = re.split(r"\n\s*(?:On .{5,200}wrote:|From: .+|-{2,}\s*Original Message|>)", text or "", maxsplit=1)
+    """Their own words only: cut at the first quoted-history marker. Gmail wraps a long "On <date> <name> <address>
+    wrote:" over two lines (the Feb 2026 replies all do), so the marker may span one line break."""
+    cut = re.split(r"\n\s*(?:On [^\n]{5,200}(?:\n[^\n]{0,80})?wrote:|From: .+|-{2,}\s*Original Message|>)",
+                   text or "", maxsplit=1)
     return cut[0].strip()
 
 
