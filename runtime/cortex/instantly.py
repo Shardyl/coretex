@@ -315,8 +315,8 @@ SEQUENCE_CONTRACT = (
     "becomes the company name, or 'your team' when we do not have one). Never start a sentence with it, never "
     "write {{companyName}}, never 'at {{companyRef}}' or a possessive of it.\n"
     "OPT-OUT, in EVERY email, as the LAST line of the body, AFTER the sign-off and the name (a blank line above "
-    "it): tell them that if this is definitely not of interest they can just reply \"out\" and we will not message "
-    "them again (the skill's rules give the wording).\n"
+    "it), word for word as the skill's OPT-OUT LINE rule gives it (they reply \"out\" and are never messaged "
+    "again).\n"
     "Plain text only (no markdown, no HTML): blank lines between paragraphs, links written out in full. Nothing "
     "before EMAIL 1 and nothing after the last body.")
 

@@ -3499,7 +3499,7 @@ def _cases():
     # --- Instantly through Cortex (owner, 1 Dec 2026: campaigns, replies, the monthly Super Search)
     def _instantly_sequence():
         from . import instantly as _in
-        out = "\n\nIf this is definitely not of interest, just reply \"out\" and we will not message you again."
+        out = "\n\nIf you're sure you'll never need support with production in the future, just reply \"out\" and I won't message you again."
         card = ("EMAIL 1 | DAY 0\nSUBJECT: AI films for your next launch\nBODY:\n{{greeting}}\n\nIf {{companyRef}} has "
                 "a launch coming, see https://www.youtube.com/watch?v=abc123def45 for one.\n\nRashad" + out + "\n\n"
                 "EMAIL 2 | DAY 3\nSUBJECT: A launch film in a week\nBODY:\n{{greeting}}\n\nA different film." + out
@@ -3540,7 +3540,7 @@ def _cases():
                 bad += 1
         chase_free = not any(_in._CHASE.search(x) for x in (
             "A short call to show you how.", "Here is what Lavazza did with one product shot.",
-            "If this is definitely not of interest, just reply \"out\" and we will not message you again.")) and all(
+            "If you're sure you'll never need support with production in the future, just reply \"out\" and I won't message you again.")) and all(
             _in._CHASE.search(x) for x in ("Still worth a look", "Here is one more reference either way",
                                            "Just following up on my note", "Circling back on this"))
         optout = (all(_in.is_optout(x) for x in ("out", "Out.", "OUT", " out ", "Stop", "unsubscribe", "remove me",
