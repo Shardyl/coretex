@@ -5104,6 +5104,6 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
   (`their_replies`), confident, never apologising for the gap (owner, 2 Dec), never claiming a call did or did not happen; then, while they stay silent, a LIGHT TOUCH every
   `instantly.reengage_cadence` days (default 90 x8). If they write back and we answer, the ordinary engaged cadence
   applies; a real need or a booked call makes the opportunity as before. Skipping (rejecting) any of their cards stops
-  the track. Wording is skill 120's RE-ENGAGING AN EARLIER REPLY and LIGHT TOUCH rules (backup
+  the track. PERSONAL emails, not a campaign: drafted on `instantly.reengage_skill` (sales-followup, skill 172), no opt-out line, no meeting times quoted back, sharing films from `instantly.reengage_films` (Atlantis 343, Lavazza 334, HBMSU nurse 350, DSO 344, Chair obsession 329). Wording is skill 172.s RE-ENGAGING AN EARLIER REPLY and LIGHT TOUCH rules (backups `skill172_rules:backup-2026-12-02-reengage`,
   `skill120_rules:backup-2026-12-02-reengage`). Enrolled 2 Dec: the 39 Sensa engaged repliers, minus Callum Kelly
   (competitor), Ron Kenney (soft no), Praveen Bangera (not interested), Wakil Niazi (already Qualified).

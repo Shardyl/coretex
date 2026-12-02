@@ -3664,12 +3664,15 @@ def _cases():
                  "text": "Replied to 'Sensa Agencies Decision Makers' (interested: wants a call): Hi Rashad,\n\nWhat "
                          "is your availability next week?\n\nOn Thu, Feb 26, 2026 at 6:31 PM Timofei <t@k.ae>\nwrote:"}]
         rep = _in.their_replies(hist)
-        brief = _in._reengage_brief("Timofei Sednev", "Kanpeki", rep, ["https://youtu.be/abc"])
+        films = [{"title": "Lavazza", "url": "https://youtu.be/abc", "summary": ""},
+                 {"title": "Atlantis", "url": "https://youtu.be/xyz", "summary": ""}]
+        brief = _in._reengage_brief("Timofei Sednev", "Kanpeki", rep, ["https://youtu.be/abc"], films)
         src = inspect.getsource(_in.engaged_tick)
         return ([d.weekday() for d in days] == [4, 0, 1]
                 and len(rep) == 1 and rep[0]["campaign"] == "Sensa Agencies Decision Makers"
                 and rep[0]["text"].startswith("Hi Rashad") and "wrote:" not in rep[0]["text"]
-                and "availability next week" in brief and "never claim" in brief and "youtu.be/abc" in brief
+                and "availability next week" in brief and "never claim" in brief and "youtu.be/xyz" in brief and "youtu.be/abc" not in brief
+                and "Do NOT quote it back" in brief and "_reengage_skill(" in inspect.getsource(_in.reengage_due)
                 and "never apologise" in brief and "never heard back" not in brief
                 and "RE-ENGAGING AN EARLIER REPLY" in brief and "LIGHT TOUCH" in _in._light_brief("A", 1, [])
                 and "reengage_due(" in src and "status='rejected'" in src and "on_light" in src)

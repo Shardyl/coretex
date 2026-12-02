@@ -948,7 +948,10 @@ _LAST_ENGAGED = {"at": 0.0}
 #      drafted as a card on its scheduled day (staggered, a few a working day, never forty in one morning);
 #   2. if they reply, the normal path takes over (a real need or a booked call makes the opportunity);
 #   3. if not, a light touch every `reengage_cadence` days (profile `instantly.reengage_cadence`, default 90).
-# What the emails say is the skill's REENGAGE / LIGHT TOUCH rules, never this code. Skipping one of these cards stops
+# THESE ARE PERSONAL EMAILS, NOT A CAMPAIGN (owner, 2 Dec 2026): drafted on the profile's `instantly.reengage_skill`
+# (default sales-followup), never the cold-campaign skill, so no opt-out line and no cold rules; they share our
+# showcase films (`instantly.reengage_films`, media ids). What they say is that skill's RE-ENGAGING AN EARLIER REPLY /
+# LIGHT TOUCH rules, never this code. Skipping one of these cards stops
 # that person's track. The schedule is setting `instantly_reengage:<slug>` {email: {due, drafted, stopped, why}}.
 REENGAGE_KEY = "instantly_reengage:{slug}"
 REENGAGE_HOUR_GST = 10
@@ -1006,21 +1009,38 @@ def their_replies(hist) -> list[dict]:
     return sorted(out, key=lambda x: x["at"])
 
 
-def _reengage_brief(name: str, company: str, replies: list[dict], films_sent: list[str]) -> str:
+def _films_block(films: list[dict], films_sent: list[str]) -> str:
+    sent = set(films_sent or [])
+    fresh = [f for f in films if f["url"] not in sent]
+    if not fresh:
+        return ""
+    return ("\nOUR WORK TO SHARE (real links, the only ones you may use; pick two or three they have not been sent):\n"
+            + "\n".join(f"- {f['title']}: {f['url']}" + (f" ({f['summary'][:160]})" if f.get("summary") else "")
+                        for f in fresh))
+
+
+def _reengage_brief(name: str, company: str, replies: list[dict], films_sent: list[str],
+                    films: list[dict] | None = None) -> str:
     said = "\n".join(f"- {r['at']} (to our '{r['campaign']}' email; read as: {r['verdict']}):\n{r['text']}"
                      for r in replies) or "- (their words were not kept; we only know they replied with interest)"
     return ("RE-ENGAGEMENT EMAIL to " + (name or "this person") + (f" at {company}" if company else "")
             + ", who answered one of our cold emails with interest earlier this year. Re-engage them confidently, as "
             "the natural next step: never apologise for the gap. Follow this skill's RE-ENGAGING AN EARLIER REPLY rule. WHAT THEY WROTE TO US (their own words, "
             "the only facts about them you have):\n" + said
-            + "\nWe do NOT know whether any call they offered took place, or what was said if it did: never claim "
-            "either." + ("\nFILMS ALREADY SENT TO THEM (choose another): " + ", ".join(films_sent) if films_sent else ""))
+            + "\nThis is background only. Do NOT quote it back or bring up times, dates or a meeting they offered; we "
+            "do not know whether any call took place, so never claim either." + _films_block(films or [], films_sent))
 
 
-def _light_brief(name: str, n: int, films_sent: list[str]) -> str:
-    return (f"LIGHT TOUCH {n} to {name or 'this person'}: they answered a cold email with interest earlier, we wrote "
-            "to them again and they have not replied. Follow this skill's LIGHT TOUCH rule."
-            + ("\nFILMS ALREADY SENT TO THEM (choose another): " + ", ".join(films_sent) if films_sent else ""))
+def _light_brief(name: str, n: int, films_sent: list[str], films: list[dict] | None = None) -> str:
+    return (f"LIGHT TOUCH {n} to {name or 'this person'}: they answered one of our emails with interest earlier, we "
+            "wrote to them again and they have not replied. Follow this skill's LIGHT TOUCH rule."
+            + _films_block(films or [], films_sent))
+
+
+def _reengage_skill(co: dict) -> dict | None:
+    c = cfg(co["id"])
+    return (store.get_skill_by_key(co["id"], c.get("reengage_skill") or "sales-followup")
+            or store.get_skill_by_key(co["id"], SKILL_KEY))
 
 
 def _films_sent(email: str) -> list[str]:
@@ -1042,8 +1062,9 @@ def reengage_due(co: dict, row: dict, sched: dict, skill: dict) -> dict | None:
     if not due or datetime.fromisoformat(due) > datetime.now(timezone.utc):
         return None
     name = " ".join(x for x in (row.get("first_name"), row.get("last_name")) if x).strip()
+    skill = _reengage_skill(co) or skill
     rq = {"brief": _reengage_brief(name, clean_company(row.get("company_name")), their_replies(row.get("history")),
-                                   _films_sent(em)),
+                                   _films_sent(em), _media(cfg(co["id"]).get("reengage_films"))),
           "inquiry": {"name": name, "email": em, "message": ""}, "followup": "revive", "reengage": "first",
           "system_note": "Re-engagement of an earlier cold-campaign reply (owner, 2 Dec 2026)."}
     frm = _reply_from(co)
@@ -1131,7 +1152,7 @@ def engaged_tick(min_gap: float = 3600) -> dict:
                 continue
             name = " ".join(x for x in (r.get("first_name"), r.get("last_name")) if x).strip()
             if on_light:
-                rq = {"brief": _light_brief(name, step + 1, _films_sent(em)),
+                rq = {"brief": _light_brief(name, step + 1, _films_sent(em), _media(c.get("reengage_films"))),
                       "inquiry": {"name": name, "email": em, "message": ""}, "followup": "revive",
                       "reengage": "light", "engaged_step": step + 1,
                       "system_note": "Light touch on the re-engagement track; no reply since our re-engagement email."}
@@ -1145,7 +1166,8 @@ def engaged_tick(min_gap: float = 3600) -> dict:
             frm = _reply_from(co)
             if frm:
                 rq["from_email"] = frm
-            t = store.create_card(co["id"], skill["id"], "email_reply", rq, contact=em)
+            t = store.create_card(co["id"], ((_reengage_skill(co) or skill) if on_light else skill)["id"],
+                                  "email_reply", rq, contact=em)
             if t:
                 store.update_task(t["id"], title=(f"Light touch {step + 1}: " if on_light else
                                                   f"Engaged follow-up {step + 1}: ") + (name or em)[:180])
