@@ -1320,7 +1320,158 @@ def supersearch_brief(company: dict) -> str:
         "Propose the searches for this month by campaign, following this skill's SOURCING and campaign rules: for "
         "each, the exact Super Search filters (job titles, locations, industries, company size, keywords, "
         "exclusions), how many leads to reveal, and the credits it spends, so the month's total uses the credits "
-        "without exceeding what is available. End with the total credits planned. Plain text, numbered."])
+        "without exceeding what is available. End with the total credits planned. Plain text, numbered.",
+        SEARCH_CONTRACT.format(defaults=json.dumps(search_defaults(company)),
+                               industries="; ".join(INDUSTRIES), subs="; ".join(SUB_INDUSTRIES))])
+
+
+# ---------------------------------------------------------------- Super Search: approving the plan RUNS it (2 Dec 2026)
+# The create call that was blocked in June is replaced by Instantly's dedicated endpoints (read from their published
+# OpenAPI spec, 2 Dec 2026): COUNT (free: 15,000 credits before and after eighteen counts), and ENRICH, which runs a
+# search into a new lead list and reveals work emails (paid). Locations MUST be {include:[{place_id, label}]}; a bare
+# country is silently ignored (it counted the whole database). The plan card ends with a SEARCHES block the code
+# reads; the base filters (where, which titles, what is never searched) are profile data, the worker only chooses the
+# industry group, phase and how many to reveal. Approving the card counts each search again and runs it.
+INDUSTRIES = ["Agriculture & Mining", "Business Services", "Computers & Electronics", "Consumer Services", "Education",
+              "Energy & Utilities", "Financial Services", "Government", "Healthcare, Pharmaceuticals, & Biotech",
+              "Manufacturing", "Media & Entertainment", "Non-Profit", "Other", "Real Estate & Construction", "Retail",
+              "Software & Internet", "Telecommunications", "Transportation & Storage", "Travel, Recreation, and Leisure",
+              "Wholesale & Distribution"]
+SUB_INDUSTRIES = ["Hospitality", "Leisure, Travel & Tourism", "Restaurants", "Airlines/Aviation", "Food & Beverages",
+                  "Food Production", "Consumer Goods", "Consumer Electronics", "Wine and Spirits", "Retail", "Supermarkets",
+                  "Apparel & Fashion", "Cosmetics", "Luxury Goods & Jewelry", "Sporting Goods", "Automotive",
+                  "Health, Wellness and Fitness", "Entertainment", "Education Management", "E-Learning",
+                  "Higher Education", "Primary/Secondary Education"]
+SEARCH_CONTRACT = (
+    "OUTPUT CONTRACT (code reads it, approving the card runs it): after the plan, end with a line 'SEARCHES:' and then "
+    "ONE JSON object per line, nothing after. Each: {{\"phase\": 1 or 2, \"name\": \"<short name, becomes the list "
+    "name>\", \"industry\": [<from INDUSTRIES>] OR \"subIndustry\": [<from SUB-INDUSTRIES>], \"limit\": <leads to "
+    "reveal>}}. Do not write locations, titles or exclusions: code adds the base filters {defaults} to every search. "
+    "Phase 1 runs first. INDUSTRIES: {industries}. SUB-INDUSTRIES: {subs}.")
+
+
+def search_defaults(company: dict) -> dict:
+    """Profile `instantly.supersearch_defaults`: {locations:[{place_id,label}], titles:[...], exclude_industry:[...]}."""
+    return dict(cfg(company["id"]).get("supersearch_defaults") or {})
+
+
+def parse_searches(draft: str) -> list[dict]:
+    """The SEARCHES block, validated. Raises ValueError naming the line that is wrong."""
+    m = re.search(r"^\s*SEARCHES:\s*$(.*)\Z", draft or "", re.M | re.S)
+    if not m:
+        raise ValueError("the plan has no SEARCHES block")
+    out = []
+    for ln in [x.strip() for x in m.group(1).splitlines() if x.strip()]:
+        try:
+            s = json.loads(ln)
+        except ValueError:
+            raise ValueError(f"not a search line: {ln[:80]}")
+        ind, sub = s.get("industry") or [], s.get("subIndustry") or []
+        bad = [x for x in ind if x not in INDUSTRIES] + [x for x in sub if x not in SUB_INDUSTRIES]
+        if bad or not (ind or sub) or not str(s.get("name") or "").strip():
+            raise ValueError(f"search '{s.get('name')}' has no name, no industry group, or unknown values {bad}")
+        lim = int(s.get("limit") or 0)
+        if lim < 1:
+            raise ValueError(f"search '{s.get('name')}' reveals no leads")
+        out.append({"phase": int(s.get("phase") or 1), "name": str(s["name"]).strip()[:80],
+                    "industry": ind, "subIndustry": sub, "limit": lim})
+    if not out:
+        raise ValueError("the SEARCHES block is empty")
+    return sorted(out, key=lambda s: s["phase"])
+
+
+def search_filters(defaults: dict, s: dict) -> dict:
+    if not defaults.get("locations"):
+        raise ValueError("profile instantly.supersearch_defaults has no locations")
+    f = {"locations": {"include": [{"place_id": x["place_id"], "label": x.get("label", "")}
+                                   for x in defaults["locations"]]},
+         "skip_owned_leads": True}
+    if defaults.get("titles"):
+        f["title"] = {"include": list(defaults["titles"])}
+    if s.get("industry"):
+        f["industry"] = {"include": s["industry"]}
+    elif defaults.get("exclude_industry"):
+        f["industry"] = {"exclude": list(defaults["exclude_industry"])}
+    if s.get("subIndustry"):
+        f["subIndustry"] = {"include": s["subIndustry"]}
+    return f
+
+
+def count_search(filters: dict) -> int:
+    r = api("POST", "/supersearch-enrichment/count-leads-from-supersearch",
+            {"search_filters": filters, "skip_owned_leads": True})
+    return int(r.get("number_of_leads") or 0)
+
+
+def stamp_counts(draft: str, company: dict) -> str:
+    """Appends what Instantly actually holds for each search (counted, free), so the card never shows a guess."""
+    try:
+        ss = parse_searches(draft)
+    except ValueError as e:
+        return re.sub(r"\n*AVAILABLE NOW.*\Z", "", draft or "", flags=re.S) + f"\n\nNOT RUNNABLE YET: {e}"
+    d = search_defaults(company)
+    lines = []
+    for s in ss:
+        try:
+            n = count_search(search_filters(d, s))
+            lines.append(f"- {s['name']} (phase {s['phase']}): {n:,} available, reveals {min(n, s['limit']):,}")
+        except Exception as e:  # noqa: BLE001
+            lines.append(f"- {s['name']}: count failed ({str(e)[:120]})")
+    base = re.sub(r"\n*(AVAILABLE NOW|NOT RUNNABLE YET).*\Z", "", draft or "", flags=re.S)
+    return base + "\n\nAVAILABLE NOW (counted by Instantly just now, people we already hold excluded):\n" + "\n".join(lines)
+
+
+def run_searches(task: dict, company: dict, actor: str = "owner") -> dict:
+    """Approved plan: each search, in phase order, is counted again and run into its own lead list with work emails
+    revealed. Stops at the first credit or lead-limit refusal and says which searches did not run."""
+    ss = parse_searches(task.get("draft") or "")
+    d = search_defaults(company)
+    done, notrun = [], []
+    log_key = f"supersearch_log:{company['slug']}"
+    log = list(db.setting_get(log_key) or [])
+    for i, s in enumerate(ss):
+        f = search_filters(d, s)
+        try:
+            n = count_search(f)
+            take = min(n, s["limit"])
+            if take < 1:
+                notrun.append({"name": s["name"], "why": "nobody new matches"})
+                continue
+            r = api("POST", "/supersearch-enrichment/enrich-leads-from-supersearch",
+                    {"search_filters": f, "limit": take, "search_name": s["name"], "list_name": s["name"],
+                     "work_email_enrichment": True, "skip_rows_without_email": True})
+            done.append({"name": s["name"], "requested": take, "available": n, "list_id": r.get("resource_id"),
+                         "job": r.get("background_job_id")})
+            log.append({"at": datetime.now(timezone.utc).isoformat(), "card": task["id"], "name": s["name"],
+                        "filters": f, "limit": take, "list_id": r.get("resource_id")})
+        except RuntimeError as e:
+            why = str(e)
+            notrun += [{"name": s["name"], "why": why[:200]}] + [{"name": x["name"], "why": "not reached"} for x in ss[i + 1:]]
+            break
+    db.setting_set(log_key, log[-500:])
+    return {"ran": done, "not_run": notrun, "actor": actor}
+
+
+def run_searches_bg(task: dict, company: dict, actor: str = "owner") -> None:
+    import threading
+    from . import notifications
+
+    def _run():
+        try:
+            r = run_searches(task, company, actor)
+            store.update_task(task["id"], status="done",
+                              request={**(task.get("request") or {}), "supersearch_run": r})
+            body = "; ".join(f"{x['name']}: {x['requested']:,} requested" for x in r["ran"]) or "nothing ran"
+            if r["not_run"]:
+                body += ". Not run: " + "; ".join(f"{x['name']} ({x['why'][:80]})" for x in r["not_run"])
+            notifications.notify(f"Super Search running: {len(r['ran'])} searches", body + ". The people reach the "
+                                 "CRM with the 04:00 sync.", category="approval", company_id=company["id"],
+                                 target_type="task", target_id=str(task["id"]))
+        except Exception as e:  # noqa: BLE001
+            store.update_task(task["id"], status="awaiting_approval", last_status=str(e)[:300])
+            notifications.notify("Super Search did not run", str(e)[:400], priority="high", category="approval",
+                                 company_id=company["id"], target_type="task", target_id=str(task["id"]))
+    threading.Thread(target=_run, name=f"supersearch-{task['id']}", daemon=True).start()
 
 
 def credit_watch() -> None:

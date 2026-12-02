@@ -72,7 +72,7 @@ KIND_CLASS = {
     "youtube_change": "outward",  # a film going public, or a public film's details (youtube.py): the owner's call
     "instantly_campaign": "outward",  # a cold email campaign launched in Instantly to real prospects (instantly.py)
     "instantly_reply": "outward",     # our reply on an Instantly cold thread, from the same outreach mailbox
-    "supersearch_plan": "internal",   # the month's Super Search plan: nothing spends a credit or sends
+    "supersearch_plan": "outward",    # the month's Super Search plan: approving RUNS the searches and spends credits, never auto
     "payment": "money", "invoice_send": "money", "refund": "money",
 }
 
@@ -98,7 +98,7 @@ APPROVE_ACTION = {
     "youtube_change": "Approve & change on YouTube",
     "instantly_campaign": "Approve & launch in Instantly",
     "instantly_reply": "Approve & send from Instantly",
-    "supersearch_plan": "Approve this month's plan",
+    "supersearch_plan": "Approve and run these searches",
     # lead_escalation: an INTERNAL strategic-lead briefing card — nothing sends anywhere; approving only
     # acknowledges the owner is taking the lead over. Deliberately NOT in KIND_CLASS (unknown kinds fail safe
     # to 'outward' = never auto) and not in _APPROVE_PUBLIC (internal ack, no biometric).
@@ -1175,6 +1175,12 @@ def _run_task(task: dict) -> None:
                                  title=f"Super Search plan: {company['name']}, {datetime.now(_GST):%B %Y}")
     dreq = _request_for_draft(task)   # inbound attachment refs -> data: URLs, drafter's eyes only
     draft = worker.draft(skill, company, dreq)
+    if task["kind"] == "supersearch_plan":   # what each search would really find, counted by Instantly (free)
+        try:
+            from . import instantly
+            draft = instantly.stamp_counts(draft, company)
+        except Exception as _sc:  # noqa: BLE001
+            print(f"[supersearch] count stamp: {type(_sc).__name__}: {_sc}", flush=True)
     if task.get("kind") in ("email_reply", "email_draft"):
         draft = _ensure_clean_email(skill, company, dreq, draft)
         # CAUGHT AT DRAFT TIME, NOT AT APPROVAL. This check is deterministic, so there is no reason for
@@ -1671,6 +1677,17 @@ def _execute(task: dict, skill: dict, company: dict, actor: str, auto: bool = Fa
         store.update_task(task["id"], status="done")
         store.log_decision(task["id"], skill["id"], actor, "approve", snapshot={"changes": ch})
         return {"sent_to": f"YouTube: {rq.get('watch_url')}"}
+    if task["kind"] == "supersearch_plan":   # APPROVING THE PLAN RUNS IT (owner, 2 Dec 2026): credits are spent here
+        from . import instantly
+        try:
+            instantly.parse_searches(task.get("draft") or "")
+        except ValueError as _pe:
+            store.update_task(task["id"], status="awaiting_approval", last_status=str(_pe)[:300])
+            return {"blocked": True, "error": f"Not run: {_pe}. Reply on the card to fix it."}
+        store.update_task(task["id"], status="sending")
+        store.log_decision(task["id"], skill["id"], actor, "approve", snapshot={"draft": task.get("draft")})
+        instantly.run_searches_bg(task, company, actor)
+        return {"sent_to": "Instantly Super Search: running the searches now; a notice follows with what ran."}
     if task["kind"] in ("instantly_campaign", "instantly_reply"):   # instantly.py: the send happens here, after the gate
         from . import instantly
         if task["kind"] == "instantly_campaign":

@@ -4177,7 +4177,7 @@ SKILL_TOOLS = [
     {"name": "supersearch_plan",
      "description": "Raise this month's Super Search plan card now (it also arrives by itself each month): live "
                     "credits, the searches already run and the CRM pools, with the searches proposed from the "
-                    "skill's SOURCING rule. The searches themselves are run in the Instantly app for now.",
+                    "skill's SOURCING rule, counted by Instantly (free). Approving the card RUNS the searches (spends credits).",
      "input_schema": {"type": "object", "properties": {"company": {"type": "string"}}, "required": ["company"]}},
     {"name": "media_library",
      "description": "Search the MEDIA LIBRARY (coretex.uk/media) for our films - the ONLY source for sample "

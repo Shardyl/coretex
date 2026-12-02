@@ -3638,6 +3638,37 @@ def _cases():
          "owner, 1 Dec 2026 (Instantly build; 2 past clients, 5 quoted, 21 Lost/Rejected found in card 2069)",
          _instantly_suppression)
 
+    def _supersearch_runs():
+        from . import instantly as _in
+        draft = ("PLAN\n1. Hospitality\n\nSEARCHES:\n"
+                 '{"phase": 2, "name": "UAE marketing, finance", "industry": ["Financial Services"], "limit": 1500}\n'
+                 '{"phase": 1, "name": "UAE marketing, hospitality", "subIndustry": ["Hospitality", "Restaurants"], '
+                 '"limit": 2000}\n')
+        ss = _in.parse_searches(draft)
+        bad = 0
+        for b in ('SEARCHES:\n{"phase": 1, "name": "x", "industry": ["Real Estate Agencies"], "limit": 5}',
+                  'SEARCHES:\n{"phase": 1, "name": "x", "limit": 5}', "no block here",
+                  'SEARCHES:\n{"phase": 1, "name": "x", "industry": ["Retail"], "limit": 0}'):
+            try:
+                _in.parse_searches(b)
+            except ValueError:
+                bad += 1
+        d = {"locations": [{"place_id": "P1", "label": "United Arab Emirates"}], "titles": ["Marketing Manager"],
+             "exclude_industry": ["Real Estate & Construction"]}
+        f1 = _in.search_filters(d, ss[0])
+        f2 = _in.search_filters(d, {"industry": [], "subIndustry": []})
+        ex = inspect.getsource(engine._execute)
+        return (bad == 4 and [s["phase"] for s in ss] == [1, 2]
+                and f1["locations"] == {"include": [{"place_id": "P1", "label": "United Arab Emirates"}]}
+                and f1["skip_owned_leads"] is True and f1["subIndustry"] == {"include": ["Hospitality", "Restaurants"]}
+                and f1["industry"] == {"exclude": ["Real Estate & Construction"]}
+                and f2["industry"] == {"exclude": ["Real Estate & Construction"]}
+                and "NOT RUNNABLE YET" in _in.stamp_counts("no block", {"id": 0})
+                and "run_searches_bg(" in ex and engine.kind_class("supersearch_plan") == "outward")
+    case("a Super Search plan card carries its searches as data: locations by place id (a bare country is ignored "
+         "by Instantly), people we hold skipped, real estate never searched; approving it runs them",
+         "owner, 2 Dec 2026 (the searches had to be run by hand in the Instantly app)", _supersearch_runs)
+
     def _instantly_move():
         from . import instantly as _in
         calls = []

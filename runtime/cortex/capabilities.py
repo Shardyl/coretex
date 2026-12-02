@@ -43,8 +43,9 @@ CAPABILITIES: list[tuple[str, str]] = [
      "(never deleted), anyone else is captured as Engaged and gets an instantly_reply card that sends in the same "
      "thread from the same mailbox, copied per the skill. instantly_status = credits, lead cap, campaigns + numbers. "
      "supersearch_plan = this month's Super Search plan card (also arrives monthly by itself; a notice on the 20th "
-     "if the month's credits are untouched). Super Search itself is still run in the Instantly app; its leads reach "
-     "the CRM through the nightly sync."),
+     "if the month's credits are untouched). Each search on it is counted by Instantly for free; APPROVING the card "
+     "runs the searches (reveals work emails, spends credits) into their own lead lists; the leads reach the CRM "
+     "through the nightly sync."),
     ("Media library — the portfolio source",
      "coretex.uk/media (media_assets): every film, profiled, categorised (lowercase slugs: interviews, "
      "real-estate, aerial...) and rated. USE IT whenever an email or proposal should prove competence or "
