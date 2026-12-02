@@ -5116,8 +5116,13 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
   first), then the UK (own campaign, UK hours, no sole traders). Campaigns stay at 4 emails for now; the owner moves
   them to 2 once the database is built (2 emails doubles new people a week: 50 mailboxes x 30 = 1,500 sends a day).
   Skill 120 SOURCING rule carries it (backup `skill120_rules:backup-2026-12-02-sourcing`); card 2068 rewritten to it.
-- **Launch fault, 2 Dec 2026 (card 2069), NOT YET FIXED:** `/leads/add` with `skip_if_in_campaign` skipped all
-  ~4,000 agency heads (they already exist in Instantly: orphans of the deleted campaign, many in paused "SENSA
-  AGENCY CAMPAIGN 2"), reported `uploaded 0` as success, activated with only the 1,099 draft leads, and stamped all
-  5,098 as in the campaign in the CRM. Fix awaits the owner: move those leads into the live campaign, correct the
-  CRM marks, and make `launch` refuse when the campaign holds fewer people than the card carved.
+- **People Instantly already holds are MOVED, not uploaded (2 Dec 2026, card 2069):** `/leads/add` skips anyone the
+  workspace already has, so all 3,999 agency heads (in paused "SENSA AGENCY CAMPAIGN 2" and Super Search lists) were
+  left out, `uploaded 0` was reported as success, and it went live with the 1,099 draft leads while the CRM stamped
+  all 5,098. Now `launch` calls `move_into(cid, emails)` for everyone the upload skipped (`POST /leads/move` with the
+  source `campaign` or `list_id`, which Instantly REQUIRES beside `ids`; a moved lead starts the new sequence as
+  active; bounced/unsubscribed/skipped records are never moved), sets their merge fields like any other lead, and
+  REFUSES to activate when the campaign holds fewer people than the card carved. The CRM is stamped only for people
+  actually in the campaign. Owner OK'd the fix the same day: 3,968 moved into the live campaign by script (29 held
+  back because their CRM stage had changed), merge fields set on all, campaign = 5,069, CRM marks match.
+  Paused "SENSA AGENCY CAMPAIGN 2" is left paused (not deleted: it keeps its Feb history).
