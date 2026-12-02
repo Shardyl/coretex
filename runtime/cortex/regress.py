@@ -3664,6 +3664,7 @@ def _cases():
                 and len(rep) == 1 and rep[0]["campaign"] == "Sensa Agencies Decision Makers"
                 and rep[0]["text"].startswith("Hi Rashad") and "wrote:" not in rep[0]["text"]
                 and "availability next week" in brief and "never claim" in brief and "youtu.be/abc" in brief
+                and "never apologise" in brief and "never heard back" not in brief
                 and "RE-ENGAGING AN EARLIER REPLY" in brief and "LIGHT TOUCH" in _in._light_brief("A", 1, [])
                 and "reengage_due(" in src and "status='rejected'" in src and "on_light" in src)
     case("an earlier cold-campaign replier gets ONE re-engagement email built from their own words, staggered on "

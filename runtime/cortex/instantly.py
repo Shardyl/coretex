@@ -1010,8 +1010,8 @@ def _reengage_brief(name: str, company: str, replies: list[dict], films_sent: li
     said = "\n".join(f"- {r['at']} (to our '{r['campaign']}' email; read as: {r['verdict']}):\n{r['text']}"
                      for r in replies) or "- (their words were not kept; we only know they replied with interest)"
     return ("RE-ENGAGEMENT EMAIL to " + (name or "this person") + (f" at {company}" if company else "")
-            + ", who answered one of our cold emails with interest earlier this year and never heard back from us "
-            "properly. Follow this skill's RE-ENGAGING AN EARLIER REPLY rule. WHAT THEY WROTE TO US (their own words, "
+            + ", who answered one of our cold emails with interest earlier this year. Re-engage them confidently, as "
+            "the natural next step: never apologise for the gap. Follow this skill's RE-ENGAGING AN EARLIER REPLY rule. WHAT THEY WROTE TO US (their own words, "
             "the only facts about them you have):\n" + said
             + "\nWe do NOT know whether any call they offered took place, or what was said if it did: never claim "
             "either." + ("\nFILMS ALREADY SENT TO THEM (choose another): " + ", ".join(films_sent) if films_sent else ""))
