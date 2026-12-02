@@ -1362,6 +1362,8 @@ def parse_searches(draft: str) -> list[dict]:
         raise ValueError("the plan has no SEARCHES block")
     out = []
     for ln in [x.strip() for x in m.group(1).splitlines() if x.strip()]:
+        if not ln.startswith("{"):      # the block ends at the first non-search line (the stamped counts follow it)
+            break
         try:
             s = json.loads(ln)
         except ValueError:

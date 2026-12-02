@@ -3645,6 +3645,9 @@ def _cases():
                  '{"phase": 1, "name": "UAE marketing, hospitality", "subIndustry": ["Hospitality", "Restaurants"], '
                  '"limit": 2000}\n')
         ss = _in.parse_searches(draft)
+        stamped = _in.parse_searches(draft + "\nAVAILABLE NOW (counted by Instantly just now):\n- x: 5 available")
+        if len(stamped) != 2:
+            return False
         bad = 0
         for b in ('SEARCHES:\n{"phase": 1, "name": "x", "industry": ["Real Estate Agencies"], "limit": 5}',
                   'SEARCHES:\n{"phase": 1, "name": "x", "limit": 5}', "no block here",
