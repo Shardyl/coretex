@@ -39,7 +39,8 @@ EMAIL_SEND_KINDS = {"email_reply", "email_draft"}    # ALL kinds that actually S
 EMAIL_RENDER_KINDS = EMAIL_KINDS | {"email_draft"}   # rendered as an email (envelope + logo) in the Inbox
 NEVER_AUTO_KINDS = {"newsletter_idea", "newsletter_review", "newsletter_send", "newsletter_test", "email_reply", "email_draft",
                     "wa_reply", "golf_booking",
-                    "instantly_campaign", "instantly_reply"}  # outward sends always need the owner
+                    "instantly_campaign", "instantly_reply",
+                    "supersearch_plan"}  # outward sends always need the owner; a Super Search spends credits
 # PUBLIC actions (go OUT to the public) — approving these needs a biometric step-up (see
 # feedback_public_actions_biometric). Internal items use the normal approve. Split by where the action fires:
 _APPROVE_PUBLIC = {"email_reply", "email_draft", "newsletter_idea", "blog", "social_shift", "social_action",

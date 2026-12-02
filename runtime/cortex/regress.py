@@ -3602,7 +3602,7 @@ def _cases():
         return (_en.kind_class("instantly_campaign") == "outward" and _en.kind_class("instantly_reply") == "outward"
                 and {"instantly_campaign", "instantly_reply"} <= _en.NEVER_AUTO_KINDS
                 and {"instantly_campaign", "instantly_reply"} <= _en._APPROVE_PUBLIC
-                and _en.kind_class("supersearch_plan") == "internal"
+                and _en.kind_class("supersearch_plan") == "outward" and "supersearch_plan" in _en.NEVER_AUTO_KINDS
                 and _en.approve_label("instantly_campaign") == "Approve & launch in Instantly")
     case("a cold campaign and a cold reply are outward: never auto, always the step-up",
          "owner, 1 Dec 2026 (Instantly build)", _instantly_gates)
