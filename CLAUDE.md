@@ -5097,3 +5097,13 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
 - **Where the Sensa CRM came from (1 Dec 2026):** 15,204 rows: 5,618 Instantly Super Search, 5,011 the June 2026
   mailbox scrape, 3,864 no source (same June import, 3,661 with correspondence history), ~650 inbound/WhatsApp/site.
   Only the Super Search rows are a cold pool; the rest are people we have dealt with.
+- **Re-engaging earlier repliers (owner, 2 Dec 2026):** the Feb-Mar 2026 repliers who showed interest never heard back
+  and `engaged_tick` only follows up AFTER we answer. `instantly.reengage_enrol(company_id, emails, per_day=4)` puts
+  Engaged contacts on a track (setting `instantly_reengage:<slug>`, {email: due, drafted, card, stopped, why}): ONE
+  re-engagement card on its day (10:00 Dubai, working days, staggered), built from their own `instantly_reply` words
+  (`their_replies`), never claiming a call did or did not happen; then, while they stay silent, a LIGHT TOUCH every
+  `instantly.reengage_cadence` days (default 90 x8). If they write back and we answer, the ordinary engaged cadence
+  applies; a real need or a booked call makes the opportunity as before. Skipping (rejecting) any of their cards stops
+  the track. Wording is skill 120's RE-ENGAGING AN EARLIER REPLY and LIGHT TOUCH rules (backup
+  `skill120_rules:backup-2026-12-02-reengage`). Enrolled 2 Dec: the 39 Sensa engaged repliers, minus Callum Kelly
+  (competitor), Ron Kenney (soft no), Praveen Bangera (not interested), Wakil Niazi (already Qualified).

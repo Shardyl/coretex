@@ -939,6 +939,123 @@ def make_opportunity(co: dict, email: str, why: str) -> dict | None:
 
 _LAST_ENGAGED = {"at": 0.0}
 
+# RE-ENGAGING EARLIER REPLIERS (owner, 2 Dec 2026). People who answered a cold email with interest BEFORE Cortex read
+# Instantly replies (Feb-Mar 2026: calls offered, cost asked, "yes") never heard back and sit at Engaged with nothing
+# on the clock: engaged_tick only follows up AFTER we have answered them. Enrolling one puts them on this track:
+#   1. ONE personal re-engagement email, grounded in what they actually wrote (their `instantly_reply` events),
+#      drafted as a card on its scheduled day (staggered, a few a working day, never forty in one morning);
+#   2. if they reply, the normal path takes over (a real need or a booked call makes the opportunity);
+#   3. if not, a light touch every `reengage_cadence` days (profile `instantly.reengage_cadence`, default 90).
+# What the emails say is the skill's REENGAGE / LIGHT TOUCH rules, never this code. Skipping one of these cards stops
+# that person's track. The schedule is setting `instantly_reengage:<slug>` {email: {due, drafted, stopped, why}}.
+REENGAGE_KEY = "instantly_reengage:{slug}"
+REENGAGE_HOUR_GST = 10
+
+
+def _working_days(start: datetime, n: int) -> list[datetime]:
+    """The next n Mon-Fri dates on or after start (UAE working week)."""
+    out, d = [], start
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d)
+        d += timedelta(days=1)
+    return out
+
+
+def reengage_enrol(company_id: int, emails: list[str], per_day: int = 4, start: datetime | None = None) -> dict:
+    """Puts these Engaged contacts on the re-engagement track, first emails staggered `per_day` a working day from
+    `start` (default tomorrow) at 10:00 Dubai. Re-enrolling never moves a date already set. Returns the schedule."""
+    co = store.get_company(company_id) or {}
+    key = REENGAGE_KEY.format(slug=co.get("slug"))
+    sched = dict(db.setting_get(key) or {})
+    fresh = [e.strip().lower() for e in emails if e and "@" in e and e.strip().lower() not in sched]
+    base = (start or datetime.now(timezone.utc) + timedelta(days=1)).astimezone(timezone(timedelta(hours=4)))
+    base = base.replace(hour=REENGAGE_HOUR_GST, minute=0, second=0, microsecond=0)
+    days = _working_days(base, max(1, -(-len(fresh) // max(1, per_day))))
+    for i, em in enumerate(fresh):
+        sched[em] = {"due": (days[i // max(1, per_day)] + timedelta(minutes=20 * (i % per_day))).isoformat(),
+                     "enrolled": datetime.now(timezone.utc).isoformat()}
+    db.setting_set(key, sched)
+    return sched
+
+
+def reengage_stop(company_id: int, email: str, why: str) -> None:
+    co = store.get_company(company_id) or {}
+    key = REENGAGE_KEY.format(slug=co.get("slug"))
+    sched = dict(db.setting_get(key) or {})
+    em = (email or "").strip().lower()
+    if em in sched and not sched[em].get("stopped"):
+        sched[em] = {**sched[em], "stopped": datetime.now(timezone.utc).isoformat(), "why": why[:200]}
+        db.setting_set(key, sched)
+
+
+def their_replies(hist) -> list[dict]:
+    """What they wrote to our cold campaigns, oldest first: [{at, campaign, verdict, text}] from `instantly_reply`
+    events. The text is theirs, cut at the quoted email below it."""
+    out = []
+    for h in hist if isinstance(hist, list) else []:
+        if h.get("event") != "instantly_reply":
+            continue
+        t = str(h.get("text") or "")
+        m = re.match(r"Replied to '(.*?)' \((.*?)\):\s*(.*)\Z", t, re.S)
+        camp, verdict, body = (m.group(1), m.group(2), m.group(3)) if m else ("", "", t)
+        out.append({"at": str(h.get("ts") or "")[:10], "campaign": camp, "verdict": verdict,
+                    "text": strip_quoted(body)[:900]})
+    return sorted(out, key=lambda x: x["at"])
+
+
+def _reengage_brief(name: str, company: str, replies: list[dict], films_sent: list[str]) -> str:
+    said = "\n".join(f"- {r['at']} (to our '{r['campaign']}' email; read as: {r['verdict']}):\n{r['text']}"
+                     for r in replies) or "- (their words were not kept; we only know they replied with interest)"
+    return ("RE-ENGAGEMENT EMAIL to " + (name or "this person") + (f" at {company}" if company else "")
+            + ", who answered one of our cold emails with interest earlier this year and never heard back from us "
+            "properly. Follow this skill's RE-ENGAGING AN EARLIER REPLY rule. WHAT THEY WROTE TO US (their own words, "
+            "the only facts about them you have):\n" + said
+            + "\nWe do NOT know whether any call they offered took place, or what was said if it did: never claim "
+            "either." + ("\nFILMS ALREADY SENT TO THEM (choose another): " + ", ".join(films_sent) if films_sent else ""))
+
+
+def _light_brief(name: str, n: int, films_sent: list[str]) -> str:
+    return (f"LIGHT TOUCH {n} to {name or 'this person'}: they answered a cold email with interest earlier, we wrote "
+            "to them again and they have not replied. Follow this skill's LIGHT TOUCH rule."
+            + ("\nFILMS ALREADY SENT TO THEM (choose another): " + ", ".join(films_sent) if films_sent else ""))
+
+
+def _films_sent(email: str) -> list[str]:
+    rows = db.query("select t.draft from decisions d join tasks t on t.id=d.task_id where d.action='send' and "
+                    "lower(t.request->'inquiry'->>'email')=%s", (email,))
+    urls = []
+    for r in rows:
+        urls += re.findall(r"https?://(?:www\.)?(?:youtu\.be|youtube\.com)/\S+", r.get("draft") or "")
+    return list(dict.fromkeys(u.rstrip(").,") for u in urls))
+
+
+def reengage_due(co: dict, row: dict, sched: dict, skill: dict) -> dict | None:
+    """The scheduled re-engagement email, when its day has come. Returns the card, or None."""
+    em = row["email"].lower()
+    ent = sched.get(em) or {}
+    if ent.get("stopped") or ent.get("drafted"):
+        return None
+    due = ent.get("due")
+    if not due or datetime.fromisoformat(due) > datetime.now(timezone.utc):
+        return None
+    name = " ".join(x for x in (row.get("first_name"), row.get("last_name")) if x).strip()
+    rq = {"brief": _reengage_brief(name, clean_company(row.get("company_name")), their_replies(row.get("history")),
+                                   _films_sent(em)),
+          "inquiry": {"name": name, "email": em, "message": ""}, "followup": "revive", "reengage": "first",
+          "system_note": "Re-engagement of an earlier cold-campaign reply (owner, 2 Dec 2026)."}
+    frm = _reply_from(co)
+    if frm:
+        rq["from_email"] = frm
+    t = store.create_card(co["id"], skill["id"], "email_reply", rq, contact=em)
+    sched[em] = {**ent, "drafted": datetime.now(timezone.utc).isoformat(), "card": (t or {}).get("id")}
+    if not t:      # the contact gate held it: say why on the schedule, and do not try again every hour
+        from . import gate
+        sched[em]["held"] = getattr(gate._LAST, "why", "") or "held by the contact gate"
+        return None
+    store.update_task(t["id"], title=f"Re-engage: {name or em}"[:200])
+    return t
+
 
 def engaged_tick(min_gap: float = 3600) -> dict:
     """Hourly. For every "Instantly engaged" contact with no opportunity: a booked call makes one; otherwise, once we
@@ -953,8 +1070,13 @@ def engaged_tick(min_gap: float = 3600) -> dict:
                        "where (p.data->'instantly'->>'replies')::bool is true"):
         c = cfg(co["id"])
         cadence = [int(x) for x in (c.get("engaged_cadence") or [3, 7, 7, 7, 30, 30])]
+        light = [int(x) for x in (c.get("reengage_cadence") or [90] * 8)]
         skill = store.get_skill_by_key(co["id"], SKILL_KEY)
-        rows = db.query("select email, first_name, last_name, history from crm_master m where "
+        skey = REENGAGE_KEY.format(slug=co["slug"])
+        sched = dict(db.setting_get(skey) or {})
+        sched_before = json.dumps(sched, sort_keys=True)
+        out.setdefault("reengaged", 0)
+        rows = db.query("select email, first_name, last_name, company_name, history from crm_master m where "
                         "coalesce(m.tags,'[]'::jsonb) ? %s and m.organisation ilike %s and coalesce(m.stage,'') = 'Engaged' "
                         "and not exists (select 1 from crm_projects p where p.stage <> all(%s) and "
                         "(lower(p.contact_email)=lower(m.email) or p.contacts @> jsonb_build_array(jsonb_build_object('email', m.email))))",
@@ -973,6 +1095,20 @@ def engaged_tick(min_gap: float = 3600) -> dict:
                       "('new','queued','drafting','awaiting_approval','awaiting_correction','sending','scheduled') and "
                       "lower(request->'inquiry'->>'email')=%s limit 1", (co["id"], em)):
                 continue
+            ent = sched.get(em)
+            if ent is not None:
+                if ent.get("stopped"):
+                    continue
+                skipped = db.one("select id from tasks where company_id=%s and request ? 'reengage' and status='rejected' "
+                                 "and lower(request->'inquiry'->>'email')=%s order by id desc limit 1", (co["id"], em))
+                if skipped:      # the owner skipped one of these emails: their track stops
+                    sched[em] = {**ent, "stopped": datetime.now(timezone.utc).isoformat(),
+                                 "why": f"card {skipped['id']} was skipped"}
+                    continue
+                if not ent.get("drafted"):
+                    if reengage_due(co, r, sched, skill):
+                        out["reengaged"] += 1
+                    continue
             hist = r.get("history") if isinstance(r.get("history"), list) else []
             last_in = max((h.get("ts") or "" for h in hist if h.get("event") in ("inbound_email", "enquiry")), default="")
             sends = [str(x["at"].isoformat()) for x in db.query(
@@ -982,25 +1118,38 @@ def engaged_tick(min_gap: float = 3600) -> dict:
             if not after:      # we have not answered their last message yet: that card is the job, not a chase
                 continue
             step = len(after) - 1
-            if step >= len(cadence):
+            # a re-engaged person who has not answered since: the light track, not the chase track. Once they write
+            # back and we answer, they are on the ordinary engaged cadence like anyone else.
+            on_light = bool(ent and ent.get("drafted") and last_in[:19] < str(ent["drafted"])[:19])
+            track = light if on_light else cadence
+            if step >= len(track):
                 continue       # the track has run its course; they stay Engaged and tagged for the newsletter/nurture
             last_out = datetime.fromisoformat(after[-1])
-            if datetime.now(timezone.utc) - last_out < timedelta(days=cadence[step]):
+            if datetime.now(timezone.utc) - last_out < timedelta(days=track[step]):
                 continue
             name = " ".join(x for x in (r.get("first_name"), r.get("last_name")) if x).strip()
-            rq = {"brief": f"Engaged follow-up {step + 1} of {len(cadence)} to someone who answered our cold email and "
-                           "has gone quiet since our last email. Short, warm, one reason to talk, the goal is a "
-                           "booked call. Follow this skill's standing rules.",
-                  "inquiry": {"name": name, "email": em, "message": ""}, "followup": "chase",
-                  "system_note": "Automated follow-up on the Instantly engaged track; they have not replied to our "
-                                 "last message.", "engaged_step": step + 1}
+            if on_light:
+                rq = {"brief": _light_brief(name, step + 1, _films_sent(em)),
+                      "inquiry": {"name": name, "email": em, "message": ""}, "followup": "revive",
+                      "reengage": "light", "engaged_step": step + 1,
+                      "system_note": "Light touch on the re-engagement track; no reply since our re-engagement email."}
+            else:
+                rq = {"brief": f"Engaged follow-up {step + 1} of {len(cadence)} to someone who answered our cold email and "
+                               "has gone quiet since our last email. Short, warm, one reason to talk, the goal is a "
+                               "booked call. Follow this skill's standing rules.",
+                      "inquiry": {"name": name, "email": em, "message": ""}, "followup": "chase",
+                      "system_note": "Automated follow-up on the Instantly engaged track; they have not replied to our "
+                                     "last message.", "engaged_step": step + 1}
             frm = _reply_from(co)
             if frm:
                 rq["from_email"] = frm
             t = store.create_card(co["id"], skill["id"], "email_reply", rq, contact=em)
             if t:
-                store.update_task(t["id"], title=f"Engaged follow-up {step + 1}: {name or em}"[:200])
+                store.update_task(t["id"], title=(f"Light touch {step + 1}: " if on_light else
+                                                  f"Engaged follow-up {step + 1}: ") + (name or em)[:180])
                 out["followups"] += 1
+        if json.dumps(sched, sort_keys=True) != sched_before:
+            db.setting_set(skey, sched)
     return out
 
 

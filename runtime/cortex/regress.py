@@ -3647,6 +3647,30 @@ def _cases():
          "owner, 1 Dec 2026 (Dubai marketing managers + Sensa Agencies Decision Makers, whose campaign was deleted)",
          _instantly_lists)
 
+    def _instantly_reengage():
+        from . import instantly as _in
+        from datetime import datetime as _dt, timezone as _tz, timedelta as _td
+        # a Friday start: four a working day, the weekend skipped, ten people over three working days
+        fri = _dt(2026, 12, 4, 6, 0, tzinfo=_tz.utc)
+        days = _in._working_days(fri.astimezone(_tz(_td(hours=4))), 3)
+        hist = [{"event": "newsletter_list", "text": "x"},
+                {"event": "instantly_reply", "ts": "2026-02-27T08:44:40.000Z",
+                 "text": "Replied to 'Sensa Agencies Decision Makers' (interested: wants a call): Hi Rashad,\n\nWhat "
+                         "is your availability next week?\n\nOn Thu, Feb 26, 2026 at 6:31 PM Timofei <t@k.ae>\nwrote:"}]
+        rep = _in.their_replies(hist)
+        brief = _in._reengage_brief("Timofei Sednev", "Kanpeki", rep, ["https://youtu.be/abc"])
+        src = inspect.getsource(_in.engaged_tick)
+        return ([d.weekday() for d in days] == [4, 0, 1]
+                and len(rep) == 1 and rep[0]["campaign"] == "Sensa Agencies Decision Makers"
+                and rep[0]["text"].startswith("Hi Rashad") and "wrote:" not in rep[0]["text"]
+                and "availability next week" in brief and "never claim" in brief and "youtu.be/abc" in brief
+                and "RE-ENGAGING AN EARLIER REPLY" in brief and "LIGHT TOUCH" in _in._light_brief("A", 1, [])
+                and "reengage_due(" in src and "status='rejected'" in src and "on_light" in src)
+    case("an earlier cold-campaign replier gets ONE re-engagement email built from their own words, staggered on "
+         "working days, then a light touch every quarter; skipping one stops their track",
+         "owner, 2 Dec 2026 (the Feb-Mar 2026 Instantly repliers who never heard back)",
+         _instantly_reengage)
+
     def _instantly_reply_text():
         from . import instantly as _in
         t = ("Thanks, send me the rates and a couple of samples.\n\nOn Tue, 1 Dec 2026 at 10:02, Rashad Alsafar "
