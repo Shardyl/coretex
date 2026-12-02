@@ -5035,9 +5035,20 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
   supersearch=true). `_run_task` builds its brief LIVE (`supersearch_brief`: credits + renewal, lead cap, every
   past search from `/lead-lists` names, never-campaigned CRM pool) and the worker proposes the month's searches
   from the SOURCING rule. `credit_watch` (from the 20th) raises one high notice when the month's credits are
-  untouched. The Super Search CREATE call is still blocked (unnamed required field, memory
-  project_cortex_instantly_plan D2): searches are run in the Instantly app; `instantly_sync.py` (04:00) brings
-  the leads in. Talk `instantly_status` = credits, cap, mailboxes, campaigns with numbers.
+  untouched. **APPROVING THE PLAN RUNS IT (owner, 2 Dec 2026).** The blocked June create call is replaced by
+  Instantly's dedicated endpoints (from their OpenAPI spec): `count-leads-from-supersearch` (FREE: verified, credits
+  15,000 before and after) and `enrich-leads-from-supersearch` (search into a new lead list + reveal work emails,
+  paid). The brief ends with `SEARCH_CONTRACT`: the plan closes with a `SEARCHES:` block, one JSON line per search
+  ({phase, name, industry|subIndustry from the code's enum lists, limit}). Base filters are profile data
+  `instantly.supersearch_defaults` (Sensa: UAE by place_id ChIJvRKrsd9IXj4RpwoIwFYv0zM, the marketing titles, exclude
+  "Real Estate & Construction"). LOCATIONS MUST BE {include:[{place_id,label}]}: a bare country is silently ignored
+  (counted the whole 1M database) and `level` with department returned 0, so titles are used. After drafting,
+  `stamp_counts` appends AVAILABLE NOW (live counts); `parse_searches` stops at the first non-JSON line. Approval
+  (`supersearch_plan` is now outward + NEVER_AUTO) runs `run_searches_bg`: every search in phase order, recounted,
+  run with `skip_owned_leads`, logged in setting `supersearch_log:<slug>`; it stops at the first credit/lead-limit
+  refusal and the notice names what did not run. `instantly_sync.py` (04:00) brings the leads in. Card 2068 (Dec)
+  carries 9 searches (~12,500 people); the first paid run is its approval. Talk `instantly_status` = credits, cap,
+  mailboxes, campaigns with numbers.
 - Regress cases: "a campaign card is read into Instantly steps by code...", "...outward: never auto...", "a cold
   audience never holds a client...", "a cold reply is judged on their own words...", "the Instantly tools...".
 - **A different film in every email (owner, 1 Dec 2026, card 2069 repeated Chair obsession and Lavazza).** The brief
