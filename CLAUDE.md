@@ -5111,3 +5111,13 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
   the track. PERSONAL emails, not a campaign: drafted on `instantly.reengage_skill` (sales-followup, skill 172), no opt-out line, no meeting times quoted back, sharing films from `instantly.reengage_films` (Atlantis 343, Lavazza 334, HBMSU nurse 350, DSO 344, Chair obsession 329). Wording is skill 172.s RE-ENGAGING AN EARLIER REPLY and LIGHT TOUCH rules (backups `skill172_rules:backup-2026-12-02-reengage`,
   `skill120_rules:backup-2026-12-02-reengage`). Enrolled 2 Dec: the 39 Sensa engaged repliers, minus Callum Kelly
   (competitor), Ron Kenney (soft no), Praveen Bangera (not interested), Wakil Niazi (already Qualified).
+- **Sourcing direction (owner, 2 Dec 2026):** real estate (Campaign A) is PAUSED. The next couple of months build the
+  database of UAE MARKETING DECISION MAKERS via Super Search (all industries except real estate, consumer-facing
+  first), then the UK (own campaign, UK hours, no sole traders). Campaigns stay at 4 emails for now; the owner moves
+  them to 2 once the database is built (2 emails doubles new people a week: 50 mailboxes x 30 = 1,500 sends a day).
+  Skill 120 SOURCING rule carries it (backup `skill120_rules:backup-2026-12-02-sourcing`); card 2068 rewritten to it.
+- **Launch fault, 2 Dec 2026 (card 2069), NOT YET FIXED:** `/leads/add` with `skip_if_in_campaign` skipped all
+  ~4,000 agency heads (they already exist in Instantly: orphans of the deleted campaign, many in paused "SENSA
+  AGENCY CAMPAIGN 2"), reported `uploaded 0` as success, activated with only the 1,099 draft leads, and stamped all
+  5,098 as in the campaign in the CRM. Fix awaits the owner: move those leads into the live campaign, correct the
+  CRM marks, and make `launch` refuse when the campaign holds fewer people than the card carved.
