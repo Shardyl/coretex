@@ -5149,4 +5149,9 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
   marked once and stay out of every future campaign. `describe` shows `to_check` + estimated credits.
   `verify_campaign(cid, company)` does the same for a live/paused campaign (bounced and replied leads left alone).
   Card 2069 cleaned 3 Dec: 131 dead removed 2 Dec, then catch-alls + the agency heads checked and held ones removed.
-  Regress case "every address is checked before a campaign sends to it...".
+  Regress case "every address is checked before a campaign sends to it...". Each check is stamped as it lands
+  (chunks of 50): the first agency run was stopped halfway and, stamped only at the end, lost every paid check.
+  Mailgun's validator (v4/address/validate, works on our key) was tested as an alternative 3 Dec and REJECTED:
+  it called a real bounce (dwtc.com) "deliverable, low risk" with no catch-all flag. Owner: stay on Instantly.
+  Credit drain 2-3 Dec was the Super Search (card 2068 approved 2 Dec 13:16 Dubai, 7 of 9 searches, 8,844 people
+  revealed asynchronously at 1-2 credits each), not the address checks.
