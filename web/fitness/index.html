@@ -1016,7 +1016,7 @@ function saveBodyweight(){store(BW_KEY,bodyweightLog);if(typeof queueSync==='fun
 // Sync is whole-document: the dataset is a few hundred rows, there is one device, and a full
 // push/pull is far easier to reason about than field-level merge. The server upserts by id and
 // never hard-deletes, so a partial push can never wipe history.
-const APP_VERSION='215';                         // keep in step with CACHE in sw.js
+const APP_VERSION='216';                         // keep in step with CACHE in sw.js
 // The app now lives on its own hostname, so API calls go to the box by absolute URL (the
 // cockpit's CORS regex already allows *.coretex.uk). Auth is a long-lived device key delivered
 // once via the setup link's #k= fragment — stored locally, stripped from the URL, never typed.
@@ -1426,7 +1426,7 @@ function unresolvedBWCount(){
   return liftSessions.filter(s=>!s.isManual&&s.totalReps>0&&liftKg(s)===null).length;
 }
 // ─── BIG BACK BUTTON (owner, 15 Nov 2026: the small 'All pillars' link was hard to see and hit) ──────────────
-window.bigBack=(onclick,label)=>`<button onclick="${onclick}" style="display:flex;align-items:center;gap:8px;width:100%;padding:12px 14px;margin-bottom:14px;font-size:15px;font-weight:800;color:var(--teal);background:transparent;border:1.5px solid var(--teal);border-radius:12px;cursor:pointer;text-align:left"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6l6 6"/></svg>${label}</button>`;
+window.bigBack=(onclick,label)=>`<button data-bigback onclick="${onclick}" style="display:flex;align-items:center;gap:8px;width:100%;padding:12px 14px;margin-bottom:14px;font-size:15px;font-weight:800;color:var(--teal);background:transparent;border:1.5px solid var(--teal);border-radius:12px;cursor:pointer;text-align:left"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6l6 6"/></svg>${label}</button>`;
 
 // ─── TEMPO GRAPHIC (owner, 15 Nov 2026) ───────────────────────────────────────
 // Every tempo code shows the same way, everywhere: four big digits at one fixed size, each with a short line under it
@@ -1686,6 +1686,7 @@ function showSection(section){
    if(bar){if(at.offsetLeft+at.offsetWidth>bar.scrollLeft+bar.clientWidth)bar.scrollLeft=at.offsetLeft+at.offsetWidth-bar.clientWidth;else if(at.offsetLeft<bar.scrollLeft)bar.scrollLeft=at.offsetLeft;}}
   renderSubnav(section);
   showPage(section,currentSubpage[section]);
+  if(window.navRecord)navRecord();
 }
 
 function renderSubnav(section){
@@ -1699,6 +1700,7 @@ function renderSubnav(section){
     currentSubpage[currentSection]=b.dataset.sub;
     renderSubnav(currentSection);
     showPage(currentSection,b.dataset.sub);
+    if(window.navRecord)navRecord();
   }));
 }
 
@@ -2805,6 +2807,60 @@ function openModal(title,bodyHTML,onSave){
   document.getElementById('modalBg').classList.remove('hidden');
 }
 window.closeModal=function(){document.getElementById('modalBg').classList.add('hidden');};
+
+// ─── PHONE BACK BUTTON (owner, 3 Dec 2026: "when I hit back on my phone, I'd like to navigate around the app") ──
+// One guard history entry sits ahead of the page, so Android back fires popstate instead of leaving. Each back does
+// ONE step: close the top overlay (sheet, modal, detail screen, picture viewer), else press the page's own Back
+// (bigBack buttons), else return to the previous tab / sub-tab, else go to Food > Today. Only from Food > Today with
+// nothing open does back leave the app.
+(function(){
+  const stack=[];let last=null,restoring=false;
+  const here=()=>({s:currentSection,p:currentSubpage[currentSection]});
+  const same=(a,b)=>a&&b&&a.s===b.s&&a.p===b.p;
+  window.navRecord=function(){if(restoring)return;const h=here();if(last&&!same(last,h)){stack.push(last);if(stack.length>60)stack.shift();}last=h;};
+  function topOverlay(){
+    const vw=innerWidth,vh=innerHeight;
+    const els=[...document.body.children].filter(e=>{
+      if(e.id==='splash'||e.classList.contains('toast')||e.classList.contains('sync-pill')||e.classList.contains('hidden'))return false;
+      const cs=getComputedStyle(e);if(cs.position!=='fixed'||cs.display==='none'||cs.visibility==='hidden')return false;
+      const r=e.getBoundingClientRect();return r.width>=vw*0.8&&r.height>=vh*0.5;});
+    if(!els.length)return null;
+    return els.reduce((a,b)=>(+getComputedStyle(b).zIndex||0)>=(+getComputedStyle(a).zIndex||0)?b:a);
+  }
+  function closeOverlay(o){
+    if(o.id==='modalBg'){closeModal();return;}
+    if(o.classList.contains('fd-sheet')&&window.foodCloseSheet){foodCloseSheet();return;}
+    if(o.id==='phOverlay'&&typeof phClose==='function'){phClose();return;}
+    if(o.id==='hrOverlay'&&typeof hrClose==='function'){hrClose();return;}
+    const btns=[...o.querySelectorAll('button')];
+    const b=o.querySelector('[data-back]')||o.querySelector('#mobClose')||
+      btns.find(x=>/^(back|close)$/i.test((x.getAttribute('aria-label')||'').trim()))||
+      btns.find(x=>/^\s*(‹\s*)?(back|close|done|cancel|×|✕)\s*$/i.test(x.textContent||''));
+    if(b){b.click();if(!o.isConnected||o.classList.contains('hidden'))return;}
+    o.dispatchEvent(new MouseEvent('click',{bubbles:true}));     // backdrop-click closers (picture viewers)
+    if(o.isConnected&&getComputedStyle(o).display!=='none')o.remove();
+  }
+  function pageBack(){
+    const pg=document.querySelector('.page.active');if(!pg)return false;
+    const b=[...pg.querySelectorAll('button[data-bigback]')].find(x=>x.offsetParent!==null);
+    if(b){b.click();return true;}return false;
+  }
+  last=here();
+  function go(t){restoring=true;try{currentSubpage[t.s]=t.p;showSection(t.s);}finally{restoring=false;}last=here();}
+  function step(){
+    const o=topOverlay();if(o){closeOverlay(o);return true;}
+    if(pageBack())return true;
+    while(stack.length){const t=stack.pop();if(!same(t,here())){go(t);return true;}}
+    const home={s:'food',p:'today'};if(!same(here(),home)){go(home);return true;}
+    return false;
+  }
+  try{history.replaceState({fitRoot:1},'');history.pushState({fitGuard:1},'');}catch(e){}
+  addEventListener('popstate',()=>{
+    let moved=false;try{moved=step();}catch(e){moved=true;}
+    if(moved){try{history.pushState({fitGuard:1},'');}catch(e){}}
+    else history.back();                                          // at home with nothing open: leave the app
+  });
+})();
 document.getElementById('modalBg').addEventListener('click',e=>{if(e.target===document.getElementById('modalBg'))closeModal();});
 
 function exModalBody(name='',sets=3,rest='',mode='sets',manualFields=[]){
@@ -3391,7 +3447,7 @@ init();
 </script>
 <script src="food.js?v=208"></script>
 <script src="mobility.js?v=208"></script>
-<script src="calisthenics.js?v=215"></script>
+<script src="calisthenics.js?v=216"></script>
 <script src="physio.js?v=208"></script>
 </body>
 </html>

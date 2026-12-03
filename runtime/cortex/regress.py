@@ -2904,6 +2904,11 @@ def _cases():
                   and "last.it.note?" in m and '"note": str(it.get("note") or "")[:300]' in fc)
          (open(_web + "/fitness/calisthenics.js", encoding="utf-8").read(),
           open(_web + "/../runtime/cortex/fitness_calisthenics.py", encoding="utf-8").read()))
+    case("the phone back button steps back through the app (overlay, page Back, previous tab)", "back button 3 Dec",
+         lambda: "addEventListener('popstate'" in open(_web + "/fitness/index.html", encoding="utf-8").read()
+         and "data-bigback" in open(_web + "/fitness/index.html", encoding="utf-8").read())
+    case("weight dates show the year", "weight year 3 Dec",
+         lambda: "fmtDateFull(w.date)" in open(_web + "/fitness/food.js", encoding="utf-8").read())
     case("steam room sessions are hidden from the day's Activity list", "steam hidden 3 Dec",
          lambda: "sess=sess.filter(s=>!/steam/i.test(s.title||''))" in open(_web + "/fitness/food.js", encoding="utf-8").read())
     case("the weekly Zone 2 target is 2 hours", "zone 2 120 2 Dec",
