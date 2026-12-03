@@ -710,10 +710,14 @@ def verify_emails(company_id: int, emails) -> dict:
     todo = [e for e in em if e not in have]
     before = (plan_details() or {}).get("credits_available") if todo else None
     got: dict = {}
+    # EACH CHECK IS SAVED AS IT LANDS (3 Dec 2026): stamping only at the end lost every paid check when a 4,000-address
+    # run was stopped halfway; a stopped run now picks up where it left off
     with ThreadPoolExecutor(int(v.get("parallel") or 6)) as ex:
-        for e, r in zip(todo, ex.map(check_address, todo)):
-            got[e] = r
-    stamp_checks(got)
+        for i in range(0, len(todo), 50):
+            part = todo[i:i + 50]
+            chunk = dict(zip(part, ex.map(check_address, part)))
+            stamp_checks(chunk)
+            got.update(chunk)
     after = (plan_details() or {}).get("credits_available") if todo else None
     verdicts = {**have, **got}
     hold = set(held_checks(c)) | {"unknown"}

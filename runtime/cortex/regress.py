@@ -3737,7 +3737,8 @@ def _cases():
         return (mapping and hold and r["removed"] == 3 and sorted(deleted) == ["/leads/2", "/leads/3", "/leads/6"]
                 and "b@x.com" not in asked and "r@x.com" not in asked
                 and "m.email_check" in where and ["invalid", "catch_all"] in params
-                and src.index("verify_emails(") < src.index('"/leads/add"'))
+                and src.index("verify_emails(") < src.index('"/leads/add"')
+                and "stamp_checks(chunk)" in inspect.getsource(_in.verify_emails))
     case("every address is checked before a campaign sends to it: dead and catch-all addresses are stamped on the "
          "contact, never carved again and taken out of the campaign (bounced and replied leads left alone)",
          "card 2069, 3 Dec 2026 (1,101 unchecked June Super Search addresses, 12% bounced, Instantly paused it)",
