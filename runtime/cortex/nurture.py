@@ -35,6 +35,8 @@ create table if not exists nurture_accounts (
   note text,
   unique (account_id, company_id)
 );
+alter table nurture_accounts add column if not exists note_at timestamptz;   -- when the note was written
+update nurture_accounts set note_at = enrolled_at where note_at is null and coalesce(note,'') <> '';
 """
 
 
@@ -138,12 +140,15 @@ def enrol(account_id: int, company_id: int, *, contact_email: str | None = None,
     nxt = datetime.now(timezone.utc) + timedelta(days=cadence_days)
     return db.execute(
         "insert into nurture_accounts (account_id, company_id, contact_email, next_touch, enrolled_from, "
-        "cadence_days, note, channel) values (%s,%s,%s,%s,%s,%s,%s,%s) "
+        "cadence_days, note, channel, note_at) values (%s,%s,%s,%s,%s,%s,%s,%s, "
+        "case when coalesce(%s,'') <> '' then now() end) "
         "on conflict (account_id, company_id) do update set status='active', "
         "contact_email=coalesce(excluded.contact_email, nurture_accounts.contact_email), "
+        "note_at=case when coalesce(excluded.note,'') <> '' and excluded.note is distinct from nurture_accounts.note "
+        "then now() else nurture_accounts.note_at end, "
         "note=coalesce(nullif(excluded.note,''), nurture_accounts.note) returning *",
         (account_id, company_id, contact_email, nxt, enrolled_from, cadence_days, note,
-         channel if channel in ("email", "whatsapp") else "email"))
+         channel if channel in ("email", "whatsapp") else "email", note))
 
 
 def stop(row_id: int) -> dict | None:
@@ -188,6 +193,60 @@ def _history_block(account_id: int, company_id: int) -> str:
         (account_id, org))
     return "\n".join(f"- {r['title']} ({r['stage']}, {r['v']:.0f} {r['c']}, last activity {r['d']})"
                      for r in rows) or "(no project rows on record - relationship predates Cortex)"
+
+
+# A NOTE IS DATED AND A TOUCH KNOWS ITS PREDECESSORS (owner, 3 Dec 2026). Huru's enrolment note of 30 Aug said
+# "congratulate on the public launch + Central Bank licence", and every monthly touch read it as fresh news: cards 469,
+# 1055, 1603 and 2088 all opened with the same congratulations, the first three rejected. The writer could not see
+# the note's age or that the angle had been used. Code now states both facts; the REPEAT-NURTURE rule on
+# sales-followup says what to do with them.
+_STATUS_WORDS = {"done": "sent", "rejected": "rejected, NOT sent", "cancelled": "cancelled, not sent",
+                 "failed": "failed, not sent"}
+
+
+def earlier_touches(company_id: int, email: str, limit: int = 4) -> list[dict]:
+    """Earlier nurture cards to this person, newest first: when, what became of it, and how it opened."""
+    if not email:
+        return []
+    rows = db.query("select id, status, created_at, draft from tasks where company_id=%s and "
+                    "request->>'followup'='nurture' and lower(request->'inquiry'->>'email')=lower(%s) "
+                    "order by id desc limit %s", (company_id, email, limit))
+    out = []
+    for r in rows:
+        lines = [x.strip() for x in (r.get("draft") or "").splitlines() if x.strip()]
+        body = [x for x in lines if not re.match(r"(?i)^(hello|hi|hey|dear|good (morning|afternoon|evening))\b.{0,40},$", x)]
+        opening = re.split(r"(?<=[.!?])\s", body[0], 1)[0] if body else ""
+        if opening.lower().startswith("i hope") and len(body[0]) > len(opening):
+            opening = body[0][:200]
+        out.append({"id": r["id"], "status": _STATUS_WORDS.get(r["status"], "open, not yet sent"),
+                    "when": r["created_at"], "opening": opening[:200]})
+    return out
+
+
+def touches_block(touches: list[dict]) -> str:
+    if not touches:
+        return ""
+    return ("\nEARLIER NURTURE TOUCHES TO THEM (newest first; never repeat an earlier touch's angle or opening; a "
+            "rejected touch was never sent and its angle is dead):\n"
+            + "\n".join(f"- {t['when']:%d %b %Y}, card #{t['id']}, {t['status']}: opened \"{t['opening']}\""
+                        for t in touches))
+
+
+def note_block(n: dict, touches: list[dict], now: datetime | None = None) -> str:
+    """The relationship note with its facts: when it was written and how many earlier touches had it."""
+    note = (n.get("note") or "").strip()
+    if not note:
+        return ""
+    at = n.get("note_at") or n.get("enrolled_at")
+    now = now or datetime.now(timezone.utc)
+    facts = []
+    if at:
+        facts.append(f"written {at:%d %b %Y}, {(now - at).days} days ago")
+        used = sum(1 for t in touches if t["when"] and t["when"] >= at)
+    else:
+        used = len(touches)
+    facts.append(f"already in front of {used} earlier touch{'es' if used != 1 else ''}" if used else "not used yet")
+    return f"\nNOTE ON THE RELATIONSHIP ({'; '.join(facts)}; background, not news): {note}"
 
 
 def sweep() -> dict:
@@ -286,6 +345,7 @@ def sweep() -> dict:
                 or store.get_skill_by_key(n["company_id"], "sales-first-response")
             c = _named(n.get("contact_email")) or _best_contact(n["account_id"], _slug) or {}
             name = " ".join(x for x in (c.get("first_name"), c.get("last_name")) if x) if c.get("email") == email else ""
+            _prev = earlier_touches(n["company_id"], email)
             t = store.create_card(n["company_id"], sk["id"], "email_reply", {
                 "brief": (f"NURTURE touch for {(acc or {}).get('name')} - "
                           + ("a past client we are keeping warm between projects. "
@@ -306,7 +366,7 @@ def sweep() -> dict:
                              "the meeting back to them):\n"
                              + "\n".join(f"- {(w.strftime('%d %b %Y') if w else 'undated')} {t}:\n{x}" for w, t, x in st["meetings"])
                              if st["meetings"] else "")
-                          + (f"\nNOTE ON THE RELATIONSHIP: {n['note']}" if n.get("note") else "")),
+                          + touches_block(_prev) + note_block(n, _prev)),
                 "inquiry": {"name": name, "email": email, "message": ""},
                 **({"cc_extra": [e for e in (n.get("cc_emails") or []) if "@" in str(e)]}
                    if n.get("cc_emails") else {}),

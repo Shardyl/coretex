@@ -1565,6 +1565,28 @@ def _cases():
                 and "addEventListener('popstate'" in web and 'onclick="dealBack()" aria-label="Back"' in web
                 and "if(tab==='deal')" in web
                 and "go('crm');setTimeout(()=>openProject(" not in web)   # no deal link leaves the card's tab any more
+    def _nurture_dated():
+        from datetime import datetime as _dt, timezone as _tz, timedelta as _td
+        from . import nurture as _nu
+        now = _dt(2026, 12, 3, 9, tzinfo=_tz.utc)
+        n = {"note": "TIMELY ANGLE: congratulate on the public launch + Central Bank licence",
+             "note_at": _dt(2026, 8, 30, 13, tzinfo=_tz.utc)}
+        prev = [{"id": 1603, "status": "rejected, NOT sent", "when": now - _td(days=30),
+                 "opening": "Congratulations on the public launch and on securing the Central Bank licence"},
+                {"id": 1055, "status": "rejected, NOT sent", "when": now - _td(days=60), "opening": "x"},
+                {"id": 469, "status": "rejected, NOT sent", "when": now - _td(days=90), "opening": "x"}]
+        nb, tb = _nu.note_block(n, prev, now=now), _nu.touches_block(prev)
+        src = open(os.path.join(os.path.dirname(__file__), "nurture.py"), encoding="utf-8").read()
+        rule = db.one("select 1 from universal_skill_rules, jsonb_array_elements(rules) r where "
+                      "skill_key='sales-followup' and r::text like '%%REPEAT-NURTURE%%'")
+        return ("written 30 Aug 2026, 95 days ago" in nb and "already in front of 3 earlier touches" in nb
+                and "background, not news" in nb and "#1603, rejected, NOT sent" in tb and "Central Bank" in tb
+                and _nu.note_block({"note": ""}, prev) == "" and _nu.touches_block([]) == ""
+                and "touches_block(_prev) + note_block(n, _prev)" in src and bool(rule))
+    case("a nurture touch sees its note's age and the earlier touches, so it never repeats a used angle",
+         "owner 3 Dec: card 2088 (Huru) congratulated on an August launch for the fourth month running; 469, 1055, "
+         "1603 opened the same way and were all rejected",
+         _nurture_dated)
     def _notice_company():
         from . import invariants as _inv
         want = {"Sensa": "sensa", "Tabscanner": "tabscanner", "Sky Vision": "skyvision", "Snap Rewards": "snaprewards"}

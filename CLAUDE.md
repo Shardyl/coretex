@@ -516,6 +516,21 @@ Cockpit (cortex-v97): `threadLine` under the opportunity line ("Sending on: <sub
 `POST /api/tasks/{id}/thread` {key} | {new_subject}. Picking never redrafts the body. Regress case: "an email card
 says which thread it sends on...".
 
+## A nurture touch knows its note's age and the touches before it (owner, 3 Dec 2026)
+
+Card 2088 (Huru, Sensa) congratulated Adi on "the public launch and the Central Bank licence" for the FOURTH month
+running: the nurture enrolment note of 30 Aug said "TIMELY ANGLE: congratulate on...", every monthly brief passed it
+as fresh, and cards 469, 1055 and 1603 opened the same way and were all rejected. Every brief also pointed at "the
+REPEAT-NURTURE standing rules on sales-followup", which did not exist. Now:
+- `nurture_accounts.note_at` (when the note was written; backfilled from `enrolled_at`, reset by `enrol` when the
+  note changes). `note_block` prints the note with its date, its age and how many earlier touches already had it,
+  labelled "background, not news".
+- `earlier_touches` / `touches_block`: the last four nurture cards to that person, with what became of each (sent,
+  rejected NOT sent, cancelled) and its opening line, so the writer can see what was already said.
+- The universal `sales-followup` rule REPEAT-NURTURE (backup `universal_rules:sales-followup:backup-2026-12-03`)
+  says what to do with those facts: never repeat an angle, a note over 45 days old or already used is never news,
+  our history beats the note, no invented warmth. Regress case: "a nurture touch sees its note's age...".
+
 ## A card action keeps your place (owner, 27 Nov 2026)
 
 "I don't want it to refresh the page and go all the way to the top again." Every card action (Not interested, a
