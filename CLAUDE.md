@@ -5137,3 +5137,16 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
   actually in the campaign. Owner OK'd the fix the same day: 3,968 moved into the live campaign by script (29 held
   back because their CRM stage had changed), merge fields set on all, campaign = 5,069, CRM marks match.
   Paused "SENSA AGENCY CAMPAIGN 2" is left paused (not deleted: it keeps its Feb history).
+- **Every address is checked before a campaign sends to it (owner, 3 Dec 2026).** Card 2069 went live 2 Dec with
+  1,101 Dubai marketing managers from the June Super Search that nothing had re-checked (uploaded fresh, so no
+  Instantly verification): 12% of their first 100 sends bounced (agency heads 2.7%), 16 of 250 overall, and Instantly
+  PAUSED the campaign. Instantly's checker (`POST /email-verification`, 0.25 credit each) found 139 dead, 496 catch-all
+  (domain accepts anything; 7.7% of those bounced vs 2% confirmed). Now: `crm_master.email_check`
+  (valid/catch_all/invalid/unknown) + `email_checked_at`, stamped with an `email_check` history event
+  (`stamp_checks`). `launch` runs `verify_emails` on the carve BEFORE upload (re-checks a verdict older than profile
+  `instantly.verify.max_age_days`, default 90, and any "unknown") and leaves out `instantly.verify.hold` (default
+  invalid + catch_all; unknown is held for that launch only). `_where` never carves a held verdict, so catch-alls are
+  marked once and stay out of every future campaign. `describe` shows `to_check` + estimated credits.
+  `verify_campaign(cid, company)` does the same for a live/paused campaign (bounced and replied leads left alone).
+  Card 2069 cleaned 3 Dec: 131 dead removed 2 Dec, then catch-alls + the agency heads checked and held ones removed.
+  Regress case "every address is checked before a campaign sends to it...".
