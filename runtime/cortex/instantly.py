@@ -206,7 +206,14 @@ def stale_lists(names) -> list[str]:
     return [n for n in names if n in running]
 
 
+_SCHEMA_OK = False
+
+
 def _where(company: dict, spec: dict, target_campaign: str | None = None) -> tuple[str, list]:
+    global _SCHEMA_OK
+    if not _SCHEMA_OK:   # the carve reads crm_master.email_check (3 Dec 2026)
+        ensure_schema()
+        _SCHEMA_OK = True
     c = cfg(company["id"])
     label = c.get("crm_label") or company["name"].split()[0]
     w = ["m.organisation ilike %s", "m.email like '%%@%%'",
@@ -221,6 +228,8 @@ def _where(company: dict, spec: dict, target_campaign: str | None = None) -> tup
          "not coalesce(m.quote_sent, false)",
          "coalesce(m.freelancer, '') not ilike 'yes'",
          "coalesce(m.instantly_lead_status, '') not ilike 'bounced%%'",
+         # an address the checker found dead, or held (catch-all), is never in a carve (owner, 3 Dec 2026)
+         "coalesce(m.email_check, '') <> all(%s)",
          "coalesce(m.instantly_interest_status, '') not in ('Reply received', 'Not interested', 'Interested')",
          # ANYONE WHO EVER REPLIED to an Instantly campaign (owner, 1 Dec 2026). The 04:00 sync files the reply in the
          # LEAD status ("Completed | Reply received"), not the interest status, so 135 Sensa people who had replied,
@@ -233,8 +242,8 @@ def _where(company: dict, spec: dict, target_campaign: str | None = None) -> tup
          # a record of real correspondence: their email, ours, a WhatsApp, a meeting, the email-history scrape
          "not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(m.history) = 'array' then m.history "
          "else '[]'::jsonb end) e where e->>'event' = any(%s))"]
-    params: list = [f"%{label}%", json.dumps([company["slug"]]), list(NOT_COLD_CLASSES), _own_domains(company["id"]),
-                    list(TALKED_EVENTS)]
+    params: list = [f"%{label}%", json.dumps([company["slug"]]), list(NOT_COLD_CLASSES), held_checks(c),
+                    _own_domains(company["id"]), list(TALKED_EVENTS)]
     # already active in ANOTHER campaign: never double-sequenced. The lists this campaign is built FROM are not
     # "another campaign" (the draft being rebuilt, and old lists whose campaign has ended or been deleted in
     # Instantly: `stale_lists` proves that before a card is raised or launched, since the CRM status goes stale)
@@ -293,7 +302,12 @@ def describe(company: dict, spec: dict, target_campaign: str | None = None) -> d
                       "group by 1 order by 2 desc limit 8", tuple(params))
     cos = db.query(f"select m.company_name c, count(*) n from crm_master m where {where} and coalesce(m.company_name,'')<>'' "
                    "group by 1 order by 2 desc limit 8", tuple(params))
-    return {"count": int(n), "top_titles": [f"{r['t']} ({r['n']})" for r in titles],
+    age = int(((cfg(company["id"]).get("verify") or {}).get("max_age_days")) or 90)
+    unchecked = (db.one(f"select count(*) n from crm_master m where {where} and (m.email_check is null or "
+                        "m.email_check = 'unknown' or m.email_checked_at < now() - make_interval(days => %s))",
+                        tuple(params) + (age,)) or {}).get("n", 0)
+    return {"count": int(n), "to_check": int(unchecked), "check_credits": round(int(unchecked) * 0.25, 2),
+            "top_titles": [f"{r['t']} ({r['n']})" for r in titles],
             "top_companies": [f"{r['c']} ({r['n']})" for r in cos]}
 
 
@@ -620,6 +634,111 @@ def _wait_job(job: dict, timeout: int = 900) -> str:
     return "timeout"
 
 
+# ---------------------------------------------------------------- address checks
+
+# EVERY ADDRESS IS CHECKED BEFORE A CAMPAIGN SENDS TO IT (owner, 3 Dec 2026). Card 2069 went live with 1,101 Dubai
+# marketing managers from a June Super Search that nothing had re-checked: 12% of their first sends bounced and
+# Instantly paused the campaign. Instantly's checker (0.25 credit an address) said 139 were dead and 496 catch-all
+# (the domain accepts any address, so the person cannot be confirmed; 7.7% of those bounced against 2% of the
+# confirmed). The verdict is stamped on the contact (`crm_master.email_check` + `email_checked_at`); the verdicts
+# in `instantly.verify.hold` (default invalid + catch_all) never enter a carve and are taken out of the campaign.
+# A verdict older than `instantly.verify.max_age_days` (default 90), or "unknown", is checked again.
+CHECKS = ("valid", "catch_all", "invalid", "unknown")
+
+
+def held_checks(c: dict) -> list[str]:
+    v = (c or {}).get("verify") or {}
+    return [str(x) for x in (v.get("hold") or ["invalid", "catch_all"]) if str(x) in CHECKS]
+
+
+def check_verdict(r: dict) -> str:
+    """Instantly's answer -> one of CHECKS. Only a plain 'verified' on a domain that does not accept everything
+    counts as valid."""
+    st = str((r or {}).get("verification_status") or "").lower()
+    if st == "invalid":
+        return "invalid"
+    if st == "verified":
+        return "catch_all" if (r or {}).get("catch_all") else "valid"
+    return "unknown"
+
+
+def check_address(email: str, wait: int = 90) -> str:
+    try:
+        r = api("POST", "/email-verification", {"email": email})
+        t0 = time.time()
+        while str(r.get("verification_status") or "").lower() == "pending" and time.time() - t0 < wait:
+            time.sleep(5)
+            r = api("GET", "/email-verification/" + urllib.request.quote(email))
+    except RuntimeError as e:
+        if "credit" in str(e).lower():
+            raise RuntimeError(f"Instantly refused the address check (credits?): {str(e)[:200]}")
+        return "unknown"
+    return check_verdict(r)
+
+
+def fresh_checks(emails, max_age_days: int) -> dict:
+    """{email: verdict} for addresses whose stamped check is recent enough to trust ('unknown' never is)."""
+    em = sorted({e.strip().lower() for e in emails if e})
+    if not em:
+        return {}
+    rows = db.query("select lower(email) e, email_check c from crm_master where lower(email) = any(%s) "
+                    "and email_check is not null and email_check <> 'unknown' "
+                    "and email_checked_at > now() - make_interval(days => %s)", (em, int(max_age_days)))
+    return {r["e"]: r["c"] for r in rows}
+
+
+def stamp_checks(verdicts: dict) -> None:
+    now = datetime.now(timezone.utc).isoformat()
+    for v in CHECKS:
+        em = [e for e, x in verdicts.items() if x == v]
+        if em:
+            db.execute("update crm_master set email_check=%s, email_checked_at=now(), "
+                       "history = coalesce(history,'[]'::jsonb) || %s::jsonb, updated_at=now() "
+                       "where lower(email) = any(%s)",
+                       (v, json.dumps([{"ts": now, "event": "email_check", "text": f"Address check: {v}"}]), em))
+
+
+def verify_emails(company_id: int, emails) -> dict:
+    """Check every address without a recent verdict (Instantly, 6 at a time), stamp the CRM, and return
+    {verdicts: {email: verdict}, checked: n, held: [emails], credits_used}."""
+    from concurrent.futures import ThreadPoolExecutor
+    ensure_schema()
+    c = cfg(company_id)
+    v = c.get("verify") or {}
+    em = sorted({e.strip().lower() for e in emails if e})
+    have = fresh_checks(em, int(v.get("max_age_days") or 90))
+    todo = [e for e in em if e not in have]
+    before = (plan_details() or {}).get("credits_available") if todo else None
+    got: dict = {}
+    with ThreadPoolExecutor(int(v.get("parallel") or 6)) as ex:
+        for e, r in zip(todo, ex.map(check_address, todo)):
+            got[e] = r
+    stamp_checks(got)
+    after = (plan_details() or {}).get("credits_available") if todo else None
+    verdicts = {**have, **got}
+    hold = set(held_checks(c)) | {"unknown"}
+    return {"verdicts": verdicts, "checked": len(todo),
+            "held": sorted(e for e, x in verdicts.items() if x in hold),
+            "counts": {k: sum(1 for x in verdicts.values() if x == k) for k in CHECKS},
+            "credits_used": round(before - after, 2) if before is not None and after is not None else None}
+
+
+def verify_campaign(cid: str, company: dict) -> dict:
+    """Check every lead in a campaign that can still be sent to, and take out the held ones (they stay in the CRM,
+    stamped). Bounced, unsubscribed and replied leads are left as they are. For a campaign that is already live or
+    paused (card 2069, 3 Dec 2026); `launch` checks the carve before uploading."""
+    leads = [ld for ld in campaign_leads(cid)
+             if ld.get("status") not in _NEVER_MOVE and not int(ld.get("email_reply_count") or 0)]
+    r = verify_emails(company["id"], [ld.get("email") for ld in leads])
+    held = set(r["held"])
+    removed = 0
+    for ld in leads:
+        if (ld.get("email") or "").strip().lower() in held:
+            api("DELETE", f"/leads/{ld['id']}")
+            removed += 1
+    return {**{k: v for k, v in r.items() if k != "verdicts"}, "removed": removed, "held": len(held)}
+
+
 def move_into(cid: str, emails) -> dict:
     """PEOPLE INSTANTLY ALREADY HOLDS ARE MOVED, NOT UPLOADED (2 Dec 2026, card 2069). `/leads/add` skips anyone the
     workspace already has, so ~4,000 agency heads sitting in an old paused campaign were silently left out. This
@@ -663,7 +782,9 @@ def launch_bg(task: dict, company: dict, actor: str = "owner") -> None:
                                  f"{r.get('in_campaign', r['carved']):,} in the campaign ({r['uploaded']:,} uploaded, "
                                  f"{r.get('moved', 0):,} moved in from older campaigns or lists), "
                                  f"{r.get('removed', 0):,} suppressed leads taken out of the "
-                                 f"draft, {r.get('fixed', 0):,} given their greeting and company fields.",
+                                 f"draft, {r.get('fixed', 0):,} given their greeting and company fields. "
+                                 f"Address check: {r.get('checked', 0):,} checked, {r.get('held_by_check', 0):,} "
+                                 f"dead or catch-all left out (marked in the CRM).",
                                  category="approval", company_id=company["id"], target_type="task", target_id=str(task["id"]))
         except Exception as e:  # noqa: BLE001
             store.update_task(task["id"], status="awaiting_approval", last_status=str(e)[:300])
@@ -711,7 +832,14 @@ def launch(task: dict, company: dict, actor: str = "owner") -> dict:
     if room is not None and not target:   # leads already in a draft are already counted in the cap
         lim = min(int(lim), room) if lim else room
     people = audience(company, ic.get("spec") or {}, lim, ic.get("target_name"))
-    want = {p["email"].strip().lower(): lead_vars(p.get("first_name"), p.get("company_name")) for p in people}
+    # EVERY ADDRESS IS CHECKED BEFORE IT IS SENT TO (owner, 3 Dec 2026): dead and held (catch-all) addresses are
+    # stamped on the contact and left out; the merge-field walk below then takes them out of a draft as well
+    chk = verify_emails(company["id"], [p["email"] for p in people])
+    held = set(chk["held"])
+    people = [p for p in people if p["email"].strip().lower() not in held]
+    if not people:
+        raise RuntimeError("no address on this card passed the check; the campaign was NOT started")
+    want ={p["email"].strip().lower(): lead_vars(p.get("first_name"), p.get("company_name")) for p in people}
     uploaded = skipped = 0
     for i in range(0, len(people), 500):
         batch = [{"email": p["email"].strip(), "first_name": clean_first(p.get("first_name")),
@@ -769,7 +897,8 @@ def launch(task: dict, company: dict, actor: str = "owner") -> dict:
     res = {"campaign_id": cid, "name": body["name"], "uploaded": uploaded, "skipped": skipped,
            "carved": len(people), "senders": len(snd), "steps": len(steps), "activated_by": actor,
            "removed": removed, "fixed": fixed, "moved": mv.get("moved", 0), "in_campaign": len(inside),
-           "refused": len(mv.get("refused") or [])}
+           "refused": len(mv.get("refused") or []), "checked": chk["checked"], "held_by_check": len(held),
+           "check_credits": chk.get("credits_used")}
     store.update_task(task["id"], status="done", request={**rq, "instantly": {**ic, "launched": res}})
     return res
 
@@ -779,6 +908,9 @@ def launch(task: dict, company: dict, actor: str = "owner") -> dict:
 def ensure_schema() -> None:
     db.execute("create table if not exists instantly_replies (id text primary key, company_id bigint, "
                "lead text, verdict text, task_id bigint, created_at timestamptz not null default now())")
+    # EVERY ADDRESS IS CHECKED BEFORE A CAMPAIGN SENDS TO IT (owner, 3 Dec 2026): the verdict lives on the contact
+    db.execute("alter table crm_master add column if not exists email_check text, "
+               "add column if not exists email_checked_at timestamptz")
 
 
 _VERDICT_SYS = ("You sort replies to a cold sales email. Answer with JSON {\"verdict\": one of \"auto_reply\" "

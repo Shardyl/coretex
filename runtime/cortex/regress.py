@@ -3701,6 +3701,46 @@ def _cases():
          "card 2069, 2 Dec 2026 (3,999 agency heads skipped, launched with 1,099, reported as success)",
          _instantly_move)
 
+    def _instantly_verify():
+        from . import instantly as _in
+        v = _in.check_verdict
+        mapping = (v({"verification_status": "invalid", "catch_all": True}) == "invalid"
+                   and v({"verification_status": "verified", "catch_all": True}) == "catch_all"
+                   and v({"verification_status": "verified", "catch_all": False}) == "valid"
+                   and v({"verification_status": "pending"}) == "unknown" and v({}) == "unknown")
+        hold = (_in.held_checks({}) == ["invalid", "catch_all"]
+                and _in.held_checks({"verify": {"hold": ["invalid", "junk"]}}) == ["invalid"])
+        # a live campaign: dead, catch-all and unknown leads come out; bounced and replied ones are left alone
+        fake = [{"id": "1", "email": "ok@x.com", "status": 1}, {"id": "2", "email": "dead@x.com", "status": 1},
+                {"id": "3", "email": "all@x.com", "status": 1}, {"id": "4", "email": "b@x.com", "status": -1},
+                {"id": "5", "email": "r@x.com", "status": 1, "email_reply_count": 1},
+                {"id": "6", "email": "q@x.com", "status": 1}]
+        verd = {"ok@x.com": "valid", "dead@x.com": "invalid", "all@x.com": "catch_all", "q@x.com": "unknown"}
+        deleted, asked = [], []
+        o = (_in.campaign_leads, _in.api, _in.verify_emails)
+        try:
+            _in.campaign_leads = lambda cid: fake
+            _in.api = lambda m, p, b=None, **k: deleted.append(p) if m == "DELETE" else {}
+
+            def _ve(cid, emails):
+                asked.extend(emails)
+                held = [e for e in emails if verd.get(e) in ("invalid", "catch_all", "unknown")]
+                return {"verdicts": verd, "checked": len(emails), "held": held, "counts": {}, "credits_used": 1}
+            _in.verify_emails = _ve
+            r = _in.verify_campaign("C", {"id": 3})
+        finally:
+            _in.campaign_leads, _in.api, _in.verify_emails = o
+        where, params = _in._where({"id": 3, "slug": "sensa", "name": "Sensa Productions"}, {})
+        src = inspect.getsource(_in.launch)
+        return (mapping and hold and r["removed"] == 3 and sorted(deleted) == ["/leads/2", "/leads/3", "/leads/6"]
+                and "b@x.com" not in asked and "r@x.com" not in asked
+                and "m.email_check" in where and ["invalid", "catch_all"] in params
+                and src.index("verify_emails(") < src.index('"/leads/add"'))
+    case("every address is checked before a campaign sends to it: dead and catch-all addresses are stamped on the "
+         "contact, never carved again and taken out of the campaign (bounced and replied leads left alone)",
+         "card 2069, 3 Dec 2026 (1,101 unchecked June Super Search addresses, 12% bounced, Instantly paused it)",
+         _instantly_verify)
+
     def _instantly_lists():
         from . import instantly as _in
         co = _co("sensa")
