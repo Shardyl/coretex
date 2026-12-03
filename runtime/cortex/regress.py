@@ -1570,7 +1570,7 @@ def _cases():
         from . import nurture as _nu
         now = _dt(2026, 12, 3, 9, tzinfo=_tz.utc)
         n = {"note": "TIMELY ANGLE: congratulate on the public launch + Central Bank licence",
-             "note_at": _dt(2026, 8, 30, 13, tzinfo=_tz.utc)}
+             "note_at": _dt(2026, 8, 30, 9, tzinfo=_tz.utc)}
         prev = [{"id": 1603, "status": "rejected, NOT sent", "when": now - _td(days=30),
                  "opening": "Congratulations on the public launch and on securing the Central Bank licence"},
                 {"id": 1055, "status": "rejected, NOT sent", "when": now - _td(days=60), "opening": "x"},
