@@ -1122,6 +1122,7 @@ function weighCard(){
     <button class="fd-btn" style="width:auto;margin:0;padding:0 18px" onclick="foodLogWeight(null,'wtTodayIn')">Save</button></div></div>`;
 }
 function healthCard(h,sess){
+  sess=sess.filter(s=>!/steam/i.test(s.title||''));   // owner, 3 Dec 2026: steam room sessions hidden from the Activity list
   const sync=healthData.lastSync?new Date(healthData.lastSync).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):null;
   if(!h&&!sess.length){
     return `<div class="card"><div class="fd-sub" style="margin-bottom:4px">Activity</div>
