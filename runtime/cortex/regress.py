@@ -2904,6 +2904,9 @@ def _cases():
                   and "last.it.note?" in m and '"note": str(it.get("note") or "")[:300]' in fc)
          (open(_web + "/fitness/calisthenics.js", encoding="utf-8").read(),
           open(_web + "/../runtime/cortex/fitness_calisthenics.py", encoding="utf-8").read()))
+    case("today's burn counts the full day's BMR from midnight, not pro rata to the clock", "full day bmr 6 Dec",
+         lambda: "frac=(n.getHours()" not in open(_web + "/fitness/food.js", encoding="utf-8").read()
+         and "const p={bmr:Math.round(bmr)," in open(_web + "/fitness/food.js", encoding="utf-8").read())
     case("the phone back button steps back through the app (overlay, page Back, previous tab)", "back button 3 Dec",
          lambda: "addEventListener('popstate'" in open(_web + "/fitness/index.html", encoding="utf-8").read()
          and "data-bigback" in open(_web + "/fitness/index.html", encoding="utf-8").read())

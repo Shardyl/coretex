@@ -118,20 +118,18 @@ function totals(list){
     carbs:a.carbs+(+e.carbs||0),fat:a.fat+(+e.fat||0)}),{kcal:0,protein:0,carbs:0,fat:0});
 }
 function healthDay(day){return (healthData.days||[]).find(d=>d.date===day)||null;}
-// Burned = BMR (pro rata through today) + the watch's ACTIVE calories. Health Connect's own TOTAL
-// uses a generic body's basal rate, so it is not used. No watch data that day -> no figure.
-// Burned = BMR (pro rata through today) + everyday movement (Health Connect active kcal, which on his
+// Burned = the FULL day's BMR from midnight (owner, 6 Dec 2026: "plan the full day's deficit" and watch it change as
+// workouts and meals come in, not a figure that accrues by the clock) + everyday movement (Health Connect active kcal, which on his
 // phone EXCLUDES workouts) + watch workouts (Samsung SDK) minus the resting burn inside them, which the
 // BMR already counts. Steam room is left out: heat raises heart rate without real energy cost.
 function burnedParts(day){
   const h=healthDay(day), today=localDay(new Date());
-  if(day>today||!h||(h.activeKcal==null&&h.steps==null))return null;
+  if(day>today)return null;
   const bmr=+foodTargets.bmr||1873;
-  let frac=1;
-  if(day===today){const n=new Date();frac=(n.getHours()*60+n.getMinutes())/1440;}
+  if(!h||(h.activeKcal==null&&h.steps==null)){if(day!==today)return null;}   // today before the first sync: BMR alone
   const work=sessionsOn(day).filter(s=>!/steam/i.test(s.title||'')&&s.kcal!=null)
     .reduce((a,s)=>a+Math.max(0,s.kcal-bmr*(s.minutes||0)/1440),0);
-  const p={bmr:Math.round(bmr*frac),move:Math.round(+h.activeKcal||0),work:Math.round(work)};
+  const p={bmr:Math.round(bmr),move:Math.round(+((h&&h.activeKcal)||0)),work:Math.round(work)};
   p.total=p.bmr+p.move+p.work;
   return p;
 }
@@ -247,7 +245,7 @@ function renderTodayInner(){
   let balance='';
   if(burned!=null&&list.length){
     const d=burned-t.kcal;
-    balance=`<div style="margin-top:10px;font-size:12px;color:var(--ink2)">${isToday?'So far today: ':''}burned ${fmtN(burned)} &minus; eaten ${fmtN(t.kcal)} = <span style="color:${ragDeficit(d)};font-weight:800">${d>=0?'deficit':'surplus'} ${fmtN(Math.abs(d))} kcal</span></div>`;
+    balance=`<div style="margin-top:10px;font-size:12px;color:var(--ink2)">${isToday?'Today, full day: ':''}burned ${fmtN(burned)} &minus; eaten ${fmtN(t.kcal)} = <span style="color:${ragDeficit(d)};font-weight:800">${d>=0?'deficit':'surplus'} ${fmtN(Math.abs(d))} kcal</span></div>`;
   }
   const sess=sessionsOn(foodDay);
   el.innerHTML=`
@@ -1216,7 +1214,7 @@ window.foodEditTargets=function(){
     <div class="form-group"><label class="form-label">Calories (kcal)</label><input type="number" id="fdTgtK" value="${foodTargets.kcal||''}"/></div>
     <div class="form-group"><label class="form-label">Protein (g)</label><input type="number" id="fdTgtP" value="${foodTargets.protein||''}"/></div>
     <div class="form-group"><label class="form-label">BMR, resting burn (kcal/day)</label><input type="number" id="fdTgtB" value="${foodTargets.bmr||1873}"/></div>
-    <div class="fd-note">Burned = BMR (counted up to now on today) + active calories from your watch. 1,873 comes from your DEXA lean mass of 69.6 kg; update it after a new scan.</div>`,
+    <div class="fd-note">Burned = the full day's BMR from midnight + active calories and workouts from your watch. 1,873 comes from your DEXA lean mass of 69.6 kg; update it after a new scan.</div>`,
   function(){
     const k=+document.getElementById('fdTgtK').value, p=+document.getElementById('fdTgtP').value;
     if(k>0)foodTargets.kcal=Math.round(k);
@@ -1578,9 +1576,9 @@ function fullDayBurn(day){
   return p?bmr+p.move+p.work:null;
 }
 // Week so far, eaten minus burned (owner, 4 Nov 2026), in the slot the glucose reading used. The week runs SUNDAY to
-// Saturday, matching his Sunday-morning weigh-ins. Past days use the full day's burn; TODAY is live: eaten so far minus
-// burned so far (BMR pro rata to the clock, as the daily burn), so it moves through the day. Green at or past
-// WEEK_DEFICIT_GREEN (500, owner 4 Nov 2026) per full day plus today's share of it by the clock; amber in deficit but
+// Saturday, matching his Sunday-morning weigh-ins. Every day, today included, uses the full day's burn (owner, 6 Dec
+// 2026: full BMR from midnight, so today shows where the day lands). Green at or past
+// WEEK_DEFICIT_GREEN (500, owner 4 Nov 2026) per day, today counted whole; amber in deficit but
 // short; red in surplus. Viewing a past day shows that week up to and including that day.
 const WEEK_DEFICIT_GREEN=500;
 function weekBalance(day){
@@ -1589,10 +1587,10 @@ function weekBalance(day){
   const from=shiftDay(day,-new Date(day+'T12:00:00').getDay());   // Sunday on or before the day
   let bal=0,need=0,n=0;
   for(let d=from;d<=day;d=shiftDay(d,1)){
-    const e=entriesFor(d), live=d===today, b=live?burnedFor(d):fullDayBurn(d);
+    const e=entriesFor(d), b=fullDayBurn(d);
     if(!e.length||b==null)continue;
     bal+=totals(e).kcal-b;n++;
-    if(live){const t=new Date();need+=WEEK_DEFICIT_GREEN*(t.getHours()*60+t.getMinutes())/1440;}else need+=WEEK_DEFICIT_GREEN;
+    need+=WEEK_DEFICIT_GREEN;
   }
   if(!n)return null;
   bal=Math.round(bal);
