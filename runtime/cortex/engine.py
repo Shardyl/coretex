@@ -4125,6 +4125,37 @@ def _ensure_clean_email(skill: dict, company: dict, dreq: dict, draft: str,
             print(f"[weekday] corrected: {'; '.join(_wfix)}", flush=True)
     except Exception:  # noqa: BLE001
         pass
+    try:
+        draft = _with_slides_link(draft, dreq)
+    except Exception:  # noqa: BLE001
+        pass
+    return draft
+
+
+# AN ATTACHED DECK'S SLIDES LINK IS IN THE BODY, ALWAYS (owner, 7 Dec 2026). Card 2145 (DTC) attached the AI influencer
+# deck and its Google Slides twin showed beside it in the cockpit, but the email itself carried no link: his
+# word-for-word text left the writer nothing to add, and the drafting instruction is only an instruction. Code now
+# puts the line in after the paragraph that mentions the deck (else before the sign-off) whenever an attached deck
+# has a Slides twin and the body does not already carry its link. The wording is setting `slides_link_line`
+# ({url} = the link); the email-handling rule GOOGLE SLIDES LINK says the same.
+SLIDES_LINK_LINE = "You can also view the deck as a Google Slides presentation, with the films playing inside it: {url}"
+_SIGNOFF_PARA = re.compile(r"\s*(best|kind|warm|many thanks|thanks|thank you|regards|sincerely|cheers)\b", re.I)
+
+
+def _with_slides_link(draft: str, dreq: dict) -> str:
+    sl = [x for x in ((dreq or {}).get("attach_slides") or []) if isinstance(x, dict) and x.get("url")]
+    if not draft or not sl:
+        return draft
+    tmpl = str(db.setting_get("slides_link_line") or SLIDES_LINK_LINE)
+    for x in sl:
+        if x["url"] in draft:
+            continue
+        paras = draft.split("\n\n")
+        at = next((k for k, p in enumerate(paras) if k and re.search(r"\b(deck|presentation)\b", p, re.I)), None)
+        if at is None:
+            at = next((k - 1 for k, p in enumerate(paras) if k and _SIGNOFF_PARA.match(p)), len(paras) - 1)
+        paras.insert(at + 1, tmpl.replace("{url}", x["url"]))
+        draft = "\n\n".join(paras)
     return draft
 
 

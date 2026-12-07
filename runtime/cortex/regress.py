@@ -1565,6 +1565,24 @@ def _cases():
                 and "addEventListener('popstate'" in web and 'onclick="dealBack()" aria-label="Back"' in web
                 and "if(tab==='deal')" in web
                 and "go('crm');setTimeout(()=>openProject(" not in web)   # no deal link leaves the card's tab any more
+    def _slides_in_body():
+        from . import engine as _en
+        url = "https://docs.google.com/presentation/d/X/view"
+        body = ("Dear Ashiq,\n\nThank you for confirming.\n\nPlease find attached our commercial quotation, along with "
+                "our AI Influencer Deck for your reference.\n\nWe have produced six cinema grade films.\n\nBest regards,")
+        dreq = {"attach_slides": [{"filename": "Sensa - AI influencer deck.pdf", "url": url}]}
+        out = _en._with_slides_link(body, dreq)
+        paras = out.split("\n\n")
+        ok_place = paras[3].startswith("You can also view the deck as a Google Slides presentation") and url in paras[3]
+        once = _en._with_slides_link(out, dreq) == out
+        plain = _en._with_slides_link("Hello,\n\nShort note.\n\nBest regards,", dreq).split("\n\n")
+        src = inspect.getsource(_en._ensure_clean_email)
+        return (ok_place and once and plain[2].startswith("You can also view") and plain[3] == "Best regards,"
+                and _en._with_slides_link(body, {}) == body and "_with_slides_link(draft, dreq)" in src)
+    case("an email that attaches a deck with a Google Slides twin carries the Slides link in its body",
+         "owner 7 Dec: card 2145 (DTC) showed the Slides link beside the attached deck but the email body had none: "
+         "'I would have thought that the link would be in the body of the email'",
+         _slides_in_body)
     def _optout_silent():
         from . import instantly as _ins
         src = open(os.path.join(os.path.dirname(__file__), "instantly.py"), encoding="utf-8").read()

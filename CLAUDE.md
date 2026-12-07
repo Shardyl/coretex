@@ -584,6 +584,16 @@ First twin: MERED deal 213, doc 1750 "Sensa - Real Estate AI Production", built 
 22 Oct desktop method and backfilled onto the row. Regress case: "every deck PDF Cortex files gets its Google
 Slides twin...".
 
+**The Slides link is in the email BODY, always (owner, 7 Dec 2026).** Card 2145 (DTC) attached the AI influencer
+deck (doc 1895) and the Slides link showed only in the cockpit's attachment list; his correction was word for word,
+so the writer added nothing. `engine._with_slides_link(draft, dreq)` now runs at the end of `_ensure_clean_email`
+(every email path, first drafts and corrections alike): for each `attach_slides` link not already in the body it
+inserts "You can also view the deck as a Google Slides presentation, with the films playing inside it: <url>" after
+the first paragraph that mentions the deck or presentation, else before the sign-off. Wording = setting
+`slides_link_line` ({url}). Universal `email-handling` rule GOOGLE SLIDES LINK says the same (backup
+`universal_rules:email-handling:backup-2026-12-07`). Regress case: "an email that attaches a deck with a Google
+Slides twin carries the Slides link in its body".
+
 ## Media library: sort by, newest first (owner, 1 Dec 2026)
 
 coretex.uk/media has a "Sort by" menu in the header: Newest (the default on every load since 1 Dec; it was
