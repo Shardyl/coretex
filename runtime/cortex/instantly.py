@@ -1098,7 +1098,8 @@ def _reply_card(co: dict, e: dict, lead: str, name: str, subj: str, text: str, c
         "THE CONVERSATION SO FAR (oldest first):\n" + "\n\n".join(hist[-8:]) if hist else "",
         f"Cortex read their reply as: {v['verdict']} ({v['why']}).",
         f"BOOKING LINK (the only one you may use): {prof.get('meeting_link')}" if prof.get("meeting_link") else "",
-        "Follow this skill's standing rules: the goal is a booked call, no prices, never anything free."] if x)
+        # what to say about price lives on the skill (PRICING, TIMELINE AND REVISIONS, owner 7 Dec 2026), never here
+        "Follow this skill's standing rules: the goal is a booked call, never anything free."] if x)
     rq = {"brief": brief, "system_note": f"First reply to a cold campaign reply ('{camp}', from {acct}).",
           "inquiry": {"email": lead, "name": name, "subject": subj, "message": text[:6000]},
           "thread": {"id": "", "msg_id": e.get("message_id") or "", "references": " ".join(ids[-10:])},

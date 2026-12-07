@@ -1565,6 +1565,17 @@ def _cases():
                 and "addEventListener('popstate'" in web and 'onclick="dealBack()" aria-label="Back"' in web
                 and "if(tab==='deal')" in web
                 and "go('crm');setTimeout(()=>openProject(" not in web)   # no deal link leaves the card's tab any more
+    def _instantly_price_on_skill():
+        src = open(os.path.join(os.path.dirname(__file__), "instantly.py"), encoding="utf-8").read()
+        rc = src[src.index("def _reply_card("):src.index("# ---------------------------------------------------------------- the engaged")]
+        rule = db.one("select 1 from skills s join companies c on c.id=s.company_id, jsonb_array_elements(s.rules) r "
+                      "where c.slug='sensa' and s.skill_key='outreach-cold-email-campaigns' and "
+                      "r::text like '%%PRICING, TIMELINE AND REVISIONS%%' limit 1")
+        return "no prices" not in rc and "never anything free" in rc and bool(rule)
+    case("a cold-campaign reply card takes what to say about price from the skill, not from code",
+         "owner 7 Dec: card 2123 (Vikas) asked about pricing, timelines and revisions; the reply brief said 'no prices' "
+         "while the skill now gives the range, retainers and the storyboard process",
+         _instantly_price_on_skill)
     def _nurture_dated():
         from datetime import datetime as _dt, timezone as _tz, timedelta as _td
         from . import nurture as _nu

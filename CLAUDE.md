@@ -2237,6 +2237,19 @@ If this session changes anything this file describes (access, deploy mechanics, 
 standing rules), update this CLAUDE.md in the same commit and push it. This file is the first
 thing every new conversation reads; a stale line here costs a future session real time.
 
+## Cold-campaign replies: price comes from the skill (owner, 7 Dec 2026)
+
+Vikas (card 2123) asked about pricing, timelines and revisions, and the reply ducked all three: `instantly._reply_card`
+put "no prices" in every reply brief. That line is gone; what to say lives on Sensa's `outreach-cold-email-campaigns`
+rule PRICING, TIMELINE AND REVISIONS: AED 20,000 to 30,000 by scope (hybrid more, pure AI less), preferred-agency
+discounts, retainers (6 months minimum, AED 20,000 a month, up to 2 minutes of production a month split as they like,
+social cut-downs included), 7 days of production after an approved storyboard, 2 storyboard + 2 final revisions, a
+couple of weeks in all, then the offer to run through it on a short call. Backups `skill120_rules:backup-2026-12-07*`.
+Same day, 25 earlier repliers who were never tagged went onto the engaged track (tag, stage Engaged,
+`reengage_enrol`, first emails 8 to 16 Dec, cards for approval); three whose reply was just "Out" (our opt-out word,
+read in the 1 Dec backfill as an out-of-office) were set Not interested instead. Live replies already catch it
+(`is_optout`).
+
 ## Newsletter flow (13 Sep 2026)
 
 - ANY request on a company's `content-newsletter` skill becomes a `newsletter_idea` card, whatever kind the
