@@ -5204,3 +5204,5 @@ server value), synced as `noPR`; `cardioPRFlags` treats it as no marker, so it i
 Checkbox "Not comparable" in the session Edit modal; history row shows "not comparable". First use: 7 Dec 4x4 (max 168).
 
 **Fitness v219 (owner, 7 Dec 2026): stars are his.** A star button on every food and saved meal in the add lists (`foodStarMine` / `foodStarMeal`); starred items sort to the top. Never star a food for him: the three Claude had starred (Cabbage, Mixed veg, Heineken 0.0) were unstarred.
+
+**Fitness v220 (owner, 7 Dec 2026): walks count once; movement split.** Walking sessions (`isWalk`: WALKING, not a titled treadmill/incline) are no longer added as workouts: their steps are their only count. `burnedParts` now returns `steps` (day steps minus cardio-session steps, a cardio session with no steps estimated at 120/min, `stepsOutside`), `stepKcal` (steps x `STEP_KCAL_PER_KG` 0.00038 x latest weight, ~32 per 1,000 at 84 kg) and `other` (movement minus steps). Movement = max(watch active kcal, steps estimate), so an extra walk always shows. The one Burned line reads BMR / Steps (count) / Other movement / Workouts; no new cards.

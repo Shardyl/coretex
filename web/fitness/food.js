@@ -127,11 +127,29 @@ function burnedParts(day){
   if(day>today)return null;
   const bmr=+foodTargets.bmr||1873;
   if(!h||(h.activeKcal==null&&h.steps==null)){if(day!==today)return null;}   // today before the first sync: BMR alone
-  const work=sessionsOn(day).filter(s=>!/steam/i.test(s.title||'')&&s.kcal!=null)
+  // Walking is never a workout (owner, 7 Dec 2026): a walk counts once, through its steps, live as it happens.
+  const work=sessionsOn(day).filter(s=>!/steam/i.test(s.title||'')&&!isWalk(s)&&s.kcal!=null)
     .reduce((a,s)=>a+Math.max(0,s.kcal-bmr*(s.minutes||0)/1440),0);
-  const p={bmr:Math.round(bmr),move:Math.round(+((h&&h.activeKcal)||0)),work:Math.round(work)};
+  // Movement split (owner, 7 Dec 2026): the watch gives ONE movement total, so the steps part is estimated from his
+  // steps outside cardio sessions x his weight; other movement (standing, fidgeting) is the rest. A day whose steps
+  // estimate beats the watch's figure counts the steps estimate, so an extra walk always shows up.
+  const watch=+((h&&h.activeKcal)||0), st=stepsOutside(day), stepK=Math.round(st*STEP_KCAL_PER_KG*weightNear(day));
+  const move=Math.round(Math.max(watch,stepK));
+  const p={bmr:Math.round(bmr),move,work:Math.round(work),steps:st,stepKcal:stepK,other:Math.max(0,move-stepK)};
   p.total=p.bmr+p.move+p.work;
   return p;
+}
+// Net cost of a step above resting: ~0.5 kcal per kg per km, ~0.75 m a step (84 kg -> ~32 kcal per 1,000 steps).
+const STEP_KCAL_PER_KG=0.00038;
+function isWalk(s){return /WALKING/i.test(s.typeName||'')&&!/treadmil|incline/i.test(s.title||'');}
+function weightNear(day){const w=bodyweightLog.filter(b=>b.date<=day&&+b.kg>0).sort((a,b)=>a.date<b.date?1:-1)[0];return w?+w.kg:84;}
+// Day steps minus steps taken in cardio sessions (treadmill, elliptical...); a cardio session the watch gave no
+// steps for is estimated at 120 a minute. Walks stay IN: their steps are the walk's only count.
+function stepsOutside(day){
+  const h=healthDay(day);if(!h||h.steps==null)return 0;
+  const gym=sessionsOn(day).filter(s=>/TREADMILL|ELLIPTICAL|RUNNING|STAIR/i.test(s.typeName||'')||/treadmil/i.test(s.title||''))
+    .reduce((a,s)=>a+(+s.steps>0?+s.steps:Math.round((s.minutes||0)*120)),0);
+  return Math.max(0,Math.round(h.steps-gym));
 }
 function burnedFor(day){const p=burnedParts(day);return p?p.total:null;}
 // Owner's rule: anything under 10 minutes is not a workout (watch false starts, short walks). Ignore it.
@@ -277,7 +295,7 @@ function renderTodayInner(){
         <div class="fd-cell"><div class="v">${fmtN(t.kcal)}</div><div class="l">Eaten</div></div>
         <div class="fd-cell"><div class="v">${burned!=null?fmtN(burned):'—'}</div><div class="l">${isFuture?'Planned day':'Burned'+(isToday&&burned!=null?' so far':'')}</div></div>
       </div>
-      ${(()=>{const bp=burnedParts(foodDay);return bp?`<div style="margin-top:8px;font-size:11px;color:var(--ink3);text-align:right">Burned: BMR ${fmtN(bp.bmr)} &middot; Movement ${fmtN(bp.move)} &middot; Workouts ${fmtN(bp.work)}</div>`:'';})()}
+      ${(()=>{const bp=burnedParts(foodDay);return bp?`<div style="margin-top:8px;font-size:11px;color:var(--ink3);text-align:right">Burned: BMR ${fmtN(bp.bmr)} &middot; Steps ${fmtN(bp.stepKcal)} (${fmtN(bp.steps)}) &middot; Other movement ${fmtN(bp.other)} &middot; Workouts ${fmtN(bp.work)}</div>`:'';})()}
       ${(()=>{   // Protein is the one that counts (owner, 4 Nov 2026): big, with its bar; carbs and fat small on the right, reference only
         return `<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:14px;gap:10px">
           <div><div style="font-size:11px;font-weight:700;color:var(--ink3)">Protein</div>

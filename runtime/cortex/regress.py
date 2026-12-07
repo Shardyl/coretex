@@ -2962,6 +2962,10 @@ def _cases():
                   and "last.it.note?" in m and '"note": str(it.get("note") or "")[:300]' in fc)
          (open(_web + "/fitness/calisthenics.js", encoding="utf-8").read(),
           open(_web + "/../runtime/cortex/fitness_calisthenics.py", encoding="utf-8").read()))
+    case("a walk counts once, through its steps; burn splits into BMR / steps / other movement / workouts", "steps split 7 Dec",
+         lambda: "&&!isWalk(s)&&s.kcal!=null" in open(_web + "/fitness/food.js", encoding="utf-8").read()
+         and "function stepsOutside(day)" in open(_web + "/fitness/food.js", encoding="utf-8").read()
+         and "Other movement ${fmtN(bp.other)}" in open(_web + "/fitness/food.js", encoding="utf-8").read())
     case("foods and meals can be starred from the add list (his stars only)", "food star 7 Dec",
          lambda: "foodStarMine('${f.id}')" in open(_web + "/fitness/food.js", encoding="utf-8").read()
          and "foodStarMeal('${m.id}')" in open(_web + "/fitness/food.js", encoding="utf-8").read())
