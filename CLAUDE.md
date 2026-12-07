@@ -584,10 +584,12 @@ First twin: MERED deal 213, doc 1750 "Sensa - Real Estate AI Production", built 
 22 Oct desktop method and backfilled onto the row. Regress case: "every deck PDF Cortex files gets its Google
 Slides twin...".
 
-## Media library: sort by, highest rated first (owner, 19 Nov 2026)
+## Media library: sort by, newest first (owner, 1 Dec 2026)
 
-coretex.uk/media has a "Sort by" menu in the header: Highest rated (the default on every load), Most viewed,
-Newest, Oldest, Title A to Z, Custom order. Rating = his rating, else the AI's suggested rating. A saved
+coretex.uk/media has a "Sort by" menu in the header: Newest (the default on every load since 1 Dec; it was
+Highest rated from 19 Nov), Highest rated, Most viewed, Oldest, Title A to Z, Custom order. The default is the
+`selected` attribute on the option in `web/media/index.html`, which is the only place it is set: the page reads
+`#sort`'s value at render. Rating = his rating, else the AI's suggested rating. A saved
 drag order (`media_assets.sort_orders`, held for AI, Documentary, Untagged) now applies ONLY under Custom
 order, the one mode where cards are draggable; before this it silently overrode ratings in those categories.
 Duplicates keeps its own pairing order. Page is not service-worker cached, so no build bump.

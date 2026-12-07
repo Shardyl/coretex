@@ -2563,6 +2563,24 @@ def _cases():
     case("a code is issued in the order the item prints", "HBMSU codes backwards 13 Nov",
          _codes_run_down_the_page)
 
+    def _media_opens_on_newest():
+        """The media page's default sort is the `selected` option in its own HTML, and the page reads
+        #sort's value at render, so that attribute IS the default. It moved from Highest rated to
+        Newest on 1 Dec 2026; a stray `selected` on a second option would silently take it back."""
+        import os as _os
+        import re as _re
+        p = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(
+            _os.path.abspath(__file__)))), "web", "media", "index.html")
+        html = io.open(p, encoding="utf-8").read()
+        block = _re.search(r'<select id="sort".*?</select>', html, _re.S)
+        if not block:
+            raise AssertionError("no sort menu on the media page")
+        picked = _re.findall(r'<option value="([a-z]+)"[^>]*\bselected\b', block.group(0))
+        reads = "getElementById('sort').value" in html.replace('"', "'")
+        return picked == ["newest"] and reads
+
+    case("the media page opens on newest", "owner 1 Dec 2026", _media_opens_on_newest)
+
     # --- every health check query runs
     def _invariants():
         from . import invariants
