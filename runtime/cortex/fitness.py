@@ -181,7 +181,7 @@ def pull() -> dict:
                "date": r["day"].isoformat(), "duration": r["duration"], "avgHR": _num(r["avg_hr"]),
                "maxHR": _num(r["max_hr"]), "calories": _num(r["calories"]), "extra": r["extra"],
                "nextTarget": r["next_target"], "notes": r["notes"], "watch": r.get("watch"),
-               "machineTag": r.get("machine_tag"),
+               "machineTag": r.get("machine_tag"), "noPR": bool(r.get("no_pr")),
                "startAt": _hs.get((r.get("watch") or {}).get("uid"))}
               for r in db.query("select * from fitness.cardio_sessions where not deleted order by day")]
     vo2 = [{"id": r["uid"], "date": r["day"].isoformat(), "value": float(r["value"]),
@@ -800,7 +800,7 @@ def _push_inner(doc: dict, source: str = "app") -> dict:
         _ex(
             "insert into fitness.cardio_sessions (uid, preset_uid, preset_name, day, duration, "
             "minutes, avg_hr, max_hr, calories, distance_km, m_per_beat, extra, next_target, notes, "
-            "deleted, watch, machine_tag) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+            "deleted, watch, machine_tag, no_pr) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
             "on conflict (uid) do update set preset_uid=excluded.preset_uid, "
             "preset_name=excluded.preset_name, day=excluded.day, duration=excluded.duration, "
             "minutes=excluded.minutes, avg_hr=excluded.avg_hr, max_hr=excluded.max_hr, "
@@ -811,13 +811,16 @@ def _push_inner(doc: dict, source: str = "app") -> dict:
             # machine tag (owner, 16 Nov 2026): absent/null = keep what the server has (an older phone copy never
             # blanks a tag), "" = cleared on purpose
             "machine_tag=case when excluded.machine_tag is null then cardio_sessions.machine_tag "
-            "else nullif(excluded.machine_tag, '') end, updated_at=now()",
+            "else nullif(excluded.machine_tag, '') end, "
+            # not comparable (owner, 7 Dec 2026): kept in history, never a PR or a PR peer; null = keep the server value
+            "no_pr=coalesce(excluded.no_pr, cardio_sessions.no_pr), updated_at=now()",
             (r["id"], r.get("exerciseId"), r.get("exerciseName"), d, r.get("duration"), mins,
              avg_hr, _num(r.get("maxHR")), _num(r.get("calories")), dist, mpb, Json(extra),
              Json(r.get("nextTarget")) if r.get("nextTarget") is not None else None,
              r.get("notes"), bool(r.get("deleted")),
              Json(r["watch"]) if isinstance(r.get("watch"), dict) else None,
-             (str(r["machineTag"]).strip()[:80] if r.get("machineTag") is not None else None)))
+             (str(r["machineTag"]).strip()[:80] if r.get("machineTag") is not None else None),
+             (bool(r["noPR"]) if r.get("noPR") is not None else None)))
         counts["cardioSessions"] += 1
 
     for r in doc.get("vo2") or doc.get("vo2Records") or []:

@@ -1016,7 +1016,7 @@ function saveBodyweight(){store(BW_KEY,bodyweightLog);if(typeof queueSync==='fun
 // Sync is whole-document: the dataset is a few hundred rows, there is one device, and a full
 // push/pull is far easier to reason about than field-level merge. The server upserts by id and
 // never hard-deletes, so a partial push can never wipe history.
-const APP_VERSION='217';                         // keep in step with CACHE in sw.js
+const APP_VERSION='218';                         // keep in step with CACHE in sw.js
 // The app now lives on its own hostname, so API calls go to the box by absolute URL (the
 // cockpit's CORS regex already allows *.coretex.uk). Auth is a long-lived device key delivered
 // once via the setup link's #k= fragment — stored locally, stripped from the URL, never typed.
@@ -1604,7 +1604,7 @@ function prMarker(r,ex){const hr=parseFloat(r.avgHR),mx=parseFloat(r.maxHR),h=is
   return ex&&ex.isHIIT?[m,h]:[h,m];}
 function cardioPRFlags(sessions,exDef){
   const tagged=sessions.some(s=>s.machineTag);
-  const sc=sessions.map(r=>({set:cardioSettings(r,exDef),m:prMarker(r,exDef),tag:locKey(r.machineTag)}));
+  const sc=sessions.map(r=>({set:cardioSettings(r,exDef),m:r.noPR?[null,null]:prMarker(r,exDef),tag:locKey(r.machineTag)}));   // noPR (owner, 7 Dec 2026): not comparable, never a PR or a peer
   return sc.map((a,i)=>{
     if(a.m[0]===null||(tagged&&!a.tag)||noSettings(a.set))return false;
     let peers=0;
@@ -2368,7 +2368,7 @@ function renderCardioHistory(){
         <div class="hist-ex" style="color:var(--blue)">${r.exerciseName||r.exerciseId}</div>
         <div class="hist-sets">${r.duration||'—'} · ${isZone2(ex)?(r.maxHR?'peak '+r.maxHR+' bpm':''):(r.avgHR?r.avgHR+' bpm avg':'')} ${r.calories?'· '+r.calories+' kcal':''}</div>
         ${extraStr?`<div class="hist-sets" style="margin-top:2px">${extraStr}</div>`:''}
-        <div class="hist-sets" style="margin-top:2px">${r.machineTag?'Machine: '+cEsc(r.machineTag):'<span style="color:var(--ink3)">Machine not tagged</span>'}${r.watch?'':` <button class="btn-sm" style="margin-left:6px" onclick="event.stopPropagation();editWatchCardio('${r.id}')">Edit</button>`}</div>
+        <div class="hist-sets" style="margin-top:2px">${r.machineTag?'Machine: '+cEsc(r.machineTag):'<span style="color:var(--ink3)">Machine not tagged</span>'}${r.noPR?' &middot; <span style="color:var(--ink3)">not comparable</span>':''}${r.watch?'':` <button class="btn-sm" style="margin-left:6px" onclick="event.stopPropagation();editWatchCardio('${r.id}')">Edit</button>`}</div>
         ${r.notes&&!/^From watch/.test(r.notes)?`<div class="hist-note">${r.notes}</div>`:''}
         ${r.watch?`<div style="margin-top:4px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
           <span class="tag ${r.watch.confirmed?'tag-blue':'tag-amber'}" style="font-size:9px">${r.watch.confirmed?'Watch':'From watch, check settings'}</span>
@@ -3447,7 +3447,7 @@ init();
 </script>
 <script src="food.js?v=208"></script>
 <script src="mobility.js?v=208"></script>
-<script src="calisthenics.js?v=217"></script>
+<script src="calisthenics.js?v=218"></script>
 <script src="physio.js?v=208"></script>
 </body>
 </html>

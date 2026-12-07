@@ -5170,3 +5170,8 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
   it called a real bounce (dwtc.com) "deliverable, low risk" with no catch-all flag. Owner: stay on Instantly.
   Credit drain 2-3 Dec was the Super Search (card 2068 approved 2 Dec 13:16 Dubai, 7 of 9 searches, 8,844 people
   revealed asynchronously at 1-2 credits each), not the address checks.
+
+**Fitness v218 (owner, 7 Dec 2026): "not comparable" cardio sessions.** A session can be kept in history but never count
+as a PR (e.g. a 4x4 done without the usual 3x3 primer). Column `fitness.cardio_sessions.no_pr` (null on push = keep the
+server value), synced as `noPR`; `cardioPRFlags` treats it as no marker, so it is neither a PR nor a peer that blocks one.
+Checkbox "Not comparable" in the session Edit modal; history row shows "not comparable". First use: 7 Dec 4x4 (max 168).
