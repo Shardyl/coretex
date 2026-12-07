@@ -2250,7 +2250,9 @@ couple of weeks in all, then the offer to run through it on a short call. Backup
 Same day, 25 earlier repliers who were never tagged went onto the engaged track (tag, stage Engaged,
 `reengage_enrol`, first emails 8 to 16 Dec, cards for approval); three whose reply was just "Out" (our opt-out word,
 read in the 1 Dec backfill as an out-of-office) were set Not interested instead. Live replies already catch it
-(`is_optout`).
+(`is_optout`). An opt-out reply ("out", "stop", "not interested"...) is SILENT (owner, 7 Dec 2026: "I don't need to see
+notifications for that"): suppressed and logged on the contact only; the daily "cold replies read as not interested"
+notice lists only replies the classifier judged a no, since those can be misread.
 
 ## Newsletter flow (13 Sep 2026)
 
