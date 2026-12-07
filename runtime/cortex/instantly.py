@@ -1035,10 +1035,14 @@ def _handle(co: dict, e: dict, lead: str) -> str:
                    "updated_at=now() where lower(email)=%s", (lead,))
         crm.log_event(lead, "instantly_not_interested", f"Replied to '{camp}': {text[:400]} ({v['why']})", co["slug"])
         db.execute("update instantly_replies set verdict='not_interested' where id=%s", (e["id"],))
+        if is_optout(text):
+            # AN "OUT" IS SILENT (owner, 7 Dec 2026: "as long as it's working, I don't need to see notifications for
+            # that"): the opt-out word is a fact, not a judgement, so it is logged on the contact and nothing else.
+            return "not_interested"
         day = datetime.now(_GST).strftime("%Y-%m-%d")
-        notifications.notify(f"{co['name']}: cold replies marked Not interested",
-                             "Instantly replies Cortex read as a no. They are suppressed from cold campaigns; open "
-                             "the contact and change the stage if one was wrong.",
+        notifications.notify(f"{co['name']}: cold replies read as not interested",
+                             "Replies to cold campaigns that Cortex read as a no (not an 'out'). They are suppressed "
+                             "from cold campaigns; open the contact and change the stage if one was misread.",
                              category="crm", company_id=co["id"], dedup_key=f"instantly_no:{co['id']}:{day}",
                              item={"email": lead, "name": name, "text": text[:160]})
         return "not_interested"

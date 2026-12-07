@@ -1565,6 +1565,17 @@ def _cases():
                 and "addEventListener('popstate'" in web and 'onclick="dealBack()" aria-label="Back"' in web
                 and "if(tab==='deal')" in web
                 and "go('crm');setTimeout(()=>openProject(" not in web)   # no deal link leaves the card's tab any more
+    def _optout_silent():
+        from . import instantly as _ins
+        src = open(os.path.join(os.path.dirname(__file__), "instantly.py"), encoding="utf-8").read()
+        h = src[src.index("def _handle("):src.index("ENGAGED_TAG = ")]
+        quiet = h.index("if is_optout(text):", h.index("verdict='not_interested' where id")) < h.index("notifications.notify(")
+        return (_ins.is_optout('"out"') and _ins.is_optout("Out") and not _ins.is_optout("out of office until Monday")
+                and quiet and "cold replies read as not interested" in h)
+    case("a cold reply of just 'out' suppresses the contact silently; only a judged 'no' raises the daily notice",
+         "owner 7 Dec: Dennis de Rond replied \"out\" and a 'cold replies marked Not interested' notice appeared: "
+         "'as long as it's working, I don't need to see notifications for that'",
+         _optout_silent)
     def _instantly_price_on_skill():
         src = open(os.path.join(os.path.dirname(__file__), "instantly.py"), encoding="utf-8").read()
         rc = src[src.index("def _reply_card("):src.index("# ---------------------------------------------------------------- the engaged")]
