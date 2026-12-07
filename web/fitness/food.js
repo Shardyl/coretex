@@ -1297,8 +1297,8 @@ window.foodRenderMeals=function(){
   const list=savedMeals.filter(m=>!q||m.name.toLowerCase().includes(q))
     .sort((a,b)=>(b.favourite?1:0)-(a.favourite?1:0)||a.name.localeCompare(b.name));
   document.getElementById('fdMealList').innerHTML=list.length?list.map(m=>{const t=mealTotals(m);
-    return `<div class="fd-item" onclick="foodLogMeal('${m.id}')">
-      <div class="n">${m.favourite?'<span style="color:var(--amber)">&#9733;</span> ':''}${esc(m.name)}</div>
+    return `<div class="fd-item" onclick="foodLogMeal('${m.id}')"><button class="btn-sm" onclick="event.stopPropagation();foodStarMeal('${m.id}')" aria-label="Star" style="font-size:18px;float:right;margin-left:8px;color:${m.favourite?'var(--amber)':'var(--ink3)'}">${m.favourite?'&#9733;':'&#9734;'}</button>
+      <div class="n">${esc(m.name)}</div>
       <div class="m">${fmtN(t.kcal)} kcal &middot; P ${fmtN(t.protein)} &middot; C ${fmtN(t.carbs)} &middot; F ${fmtN(t.fat)} g &middot; ${(m.items||[]).length} item${(m.items||[]).length===1?'':'s'}</div>
       <div class="m" style="margin-top:3px">${(m.items||[]).map(i=>esc(i.name)).join(', ')}</div></div>`;}).join('')
     :`<div class="fd-note">${savedMeals.length?'No match.':'No saved meals yet. Log a meal, then tap "Save as meal" under it.'}</div>`;
@@ -1331,8 +1331,8 @@ window.foodRenderMine=function(){
   const list=foods.filter(f=>!q||(f.name+' '+(f.brand||'')).toLowerCase().includes(q))
     .sort((a,b)=>(b.favourite?1:0)-(a.favourite?1:0)||String(used[b.id]||'').localeCompare(String(used[a.id]||''))||a.name.localeCompare(b.name));
   const el=document.getElementById('fdMineList');
-  el.innerHTML=list.length?list.map(f=>`<div class="fd-item" onclick="foodPickSaved('${f.id}')">
-      <div class="n">${f.favourite?'<span style="color:var(--amber)">&#9733;</span> ':''}${esc(f.name)}${f.brand?` <span class="fd-chip">${esc(f.brand)}</span>`:''}</div>
+  el.innerHTML=list.length?list.map(f=>`<div class="fd-item" onclick="foodPickSaved('${f.id}')"><button class="btn-sm" onclick="event.stopPropagation();foodStarMine('${f.id}')" aria-label="Star" style="font-size:18px;float:right;margin-left:8px;color:${f.favourite?'var(--amber)':'var(--ink3)'}">${f.favourite?'&#9733;':'&#9734;'}</button>
+      <div class="n">${esc(f.name)}${f.brand?` <span class="fd-chip">${esc(f.brand)}</span>`:''}</div>
       <div class="m">${foodLine(f)}${lastQty(f.id)!=null?` &middot; last ${fmtN(lastQty(f.id))} g`:''}</div></div>`).join('')
     :`<div class="fd-note">${foods.length?'No match.':'Nothing saved yet. Foods you add from Search or Barcode are kept here, so your usual meals are one tap.'}</div>`;
 };
@@ -2016,6 +2016,9 @@ window.foodDeleteMeal=function(id){
   if(!confirm('Delete the saved meal "'+m.name+'"? Past log entries are kept.'))return;
   markDeleted('meals',m.id);savedMeals.splice(savedMeals.indexOf(m),1);saveMeals();renderFoodsPage();toast('Meal deleted');
 };
+// Star buttons in the add lists (owner, 7 Dec 2026): starred = his choice only, nothing is starred for him.
+window.foodStarMine=function(id){const f=foods.find(x=>x.id===id);if(!f)return;f.favourite=!f.favourite;saveFoods();foodRenderMine();};
+window.foodStarMeal=function(id){const m=savedMeals.find(x=>x.id===id);if(!m)return;m.favourite=!m.favourite;saveMeals();foodRenderMeals();};
 window.foodToggleFav=function(id){const f=foods.find(x=>x.id===id);if(!f)return;f.favourite=!f.favourite;saveFoods();renderFoodsPage();};
 window.foodEditFood=function(id,preset){
   const f=id?foods.find(x=>x.id===id):Object.assign({name:'',brand:'',barcode:'',servingLabel:'',servingG:null,kcal100:null,protein100:null,carbs100:null,fat100:null},preset||{});

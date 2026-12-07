@@ -2904,6 +2904,9 @@ def _cases():
                   and "last.it.note?" in m and '"note": str(it.get("note") or "")[:300]' in fc)
          (open(_web + "/fitness/calisthenics.js", encoding="utf-8").read(),
           open(_web + "/../runtime/cortex/fitness_calisthenics.py", encoding="utf-8").read()))
+    case("foods and meals can be starred from the add list (his stars only)", "food star 7 Dec",
+         lambda: "foodStarMine('${f.id}')" in open(_web + "/fitness/food.js", encoding="utf-8").read()
+         and "foodStarMeal('${m.id}')" in open(_web + "/fitness/food.js", encoding="utf-8").read())
     case("a cardio session marked not comparable stays in history but is never a PR or a PR peer", "no pr 7 Dec",
          lambda: "m:r.noPR?[null,null]:prMarker(r,exDef)" in open(_web + "/fitness/index.html", encoding="utf-8").read()
          and "no_pr=coalesce(excluded.no_pr, cardio_sessions.no_pr)" in open(_web + "/../runtime/cortex/fitness.py", encoding="utf-8").read()

@@ -5175,3 +5175,5 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
 as a PR (e.g. a 4x4 done without the usual 3x3 primer). Column `fitness.cardio_sessions.no_pr` (null on push = keep the
 server value), synced as `noPR`; `cardioPRFlags` treats it as no marker, so it is neither a PR nor a peer that blocks one.
 Checkbox "Not comparable" in the session Edit modal; history row shows "not comparable". First use: 7 Dec 4x4 (max 168).
+
+**Fitness v219 (owner, 7 Dec 2026): stars are his.** A star button on every food and saved meal in the add lists (`foodStarMine` / `foodStarMeal`); starred items sort to the top. Never star a food for him: the three Claude had starred (Cabbage, Mixed veg, Heineken 0.0) were unstarred.
