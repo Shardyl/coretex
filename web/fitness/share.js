@@ -10,7 +10,8 @@
     ex.parentNode.insertBefore(b,ex);
   }
   const e=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const url=t=>location.origin+'/report/#'+t;
+  // The app may run from another host (API_BASE points it at Cortex); the report only exists on coretex.uk.
+  const url=t=>'https://coretex.uk/report/#'+t;
   const when=iso=>iso?new Date(iso).toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' '+new Date(iso).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'never';
   window.shareOpen=async function(){
     openModal('Share a report','<div style="font-size:13px;color:var(--ink3)">Loading&hellip;</div>',null);

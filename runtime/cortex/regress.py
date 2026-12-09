@@ -2969,6 +2969,7 @@ def _cases():
          and "\"labs\": (\"Blood tests\", False)" in open(_web + "/../runtime/cortex/fitreport.py", encoding="utf-8").read()
          and "noindex, nofollow" in open(_web + "/report/index.html", encoding="utf-8").read()
          and "location.hash" in open(_web + "/report/index.html", encoding="utf-8").read()
+         and "const url=t=>'https://coretex.uk/report/#'+t;" in open(_web + "/fitness/share.js", encoding="utf-8").read()
          and "if mn is not None and (mn < 180 or mn > 16 * 60):" in open(_web + "/../runtime/cortex/fitreport.py", encoding="utf-8").read())
     case("copy-day goes forward (this day to the next), confirms first and keeps each time a day later", "copy forward 9 Dec",
          lambda: "const src=entriesFor(foodDay), next=shiftDay(foodDay,1);" in open(_web + "/fitness/food.js", encoding="utf-8").read()
