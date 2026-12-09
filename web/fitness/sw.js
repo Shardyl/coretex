@@ -1,6 +1,6 @@
 // Fitness PWA service worker.
 // Bump CACHE on every ship or the phone keeps serving the cached index.html.
-const CACHE = 'fitness-v220';
+const CACHE = 'fitness-v221';
 const ASSETS = [
   './',
   './index.html',

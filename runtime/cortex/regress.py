@@ -2962,6 +2962,9 @@ def _cases():
                   and "last.it.note?" in m and '"note": str(it.get("note") or "")[:300]' in fc)
          (open(_web + "/fitness/calisthenics.js", encoding="utf-8").read(),
           open(_web + "/../runtime/cortex/fitness_calisthenics.py", encoding="utf-8").read()))
+    case("the weight chart x axis is time to scale (a gap takes its real width; 30d/90d/1y/5y/All windows)", "weight time scale 9 Dec",
+         lambda: "scales:{x:{type:'linear',min:xMin,max:xMax" in open(_web + "/fitness/food.js", encoding="utf-8").read()
+         and "[1826,'5y']" in open(_web + "/fitness/food.js", encoding="utf-8").read())
     case("a walk counts once, through its steps; burn splits into BMR / steps / other movement / workouts", "steps split 7 Dec",
          lambda: "&&!isWalk(s)&&s.kcal!=null" in open(_web + "/fitness/food.js", encoding="utf-8").read()
          and "function stepsOutside(day)" in open(_web + "/fitness/food.js", encoding="utf-8").read()

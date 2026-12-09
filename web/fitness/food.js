@@ -1867,7 +1867,7 @@ function renderWeight(){
       <button class="fd-btn" style="margin-top:8px" onclick="foodLogWeight(document.getElementById('fdWtDay').value,'fdWtIn');window._wtPick=null;window._wtDraft=null">${picked?'Update':'Save'}${pick===today?'':' '+fmtDate(pick)}</button>
     </div>
     <div class="chart-section">
-      <div class="chart-toggle" style="margin-bottom:8px">${[[30,'30d'],[90,'90d'],[365,'1y'],[99999,'All']].map(([n,l])=>`<button class="${wtRange===n?'active':''}" onclick="foodWtRange(${n})">${l}</button>`).join('')}</div>
+      <div class="chart-toggle" style="margin-bottom:8px">${[[30,'30d'],[90,'90d'],[365,'1y'],[1826,'5y'],[99999,'All']].map(([n,l])=>`<button class="${wtRange===n?'active':''}" onclick="foodWtRange(${n})">${l}</button>`).join('')}</div>
       <div style="position:relative;width:100%;height:210px"><canvas id="fdWtChart" role="img" aria-label="Weight trend"></canvas></div>
     </div>
     <div class="card" style="padding:8px 12px">
@@ -1888,11 +1888,17 @@ function renderWeight(){
   const cs=getComputedStyle(document.documentElement);
   const teal=cs.getPropertyValue('--teal').trim()||'#1D9E75', txc=cs.getPropertyValue('--ink3').trim()||'#888', gc=cs.getPropertyValue('--border').trim()||'rgba(0,0,0,0.1)';
   if(wtChart)wtChart.destroy();
-  wtChart=new Chart(document.getElementById('fdWtChart'),{type:'line',data:{labels:pts.map(w=>new Date(w.date+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'2-digit'})),/* owner, 3 Dec 2026: show the year */datasets:[
-    {label:'Weigh-in',data:pts.map(w=>w.kg),borderColor:txc,backgroundColor:txc,pointRadius:pts.length>120?0:2.5,borderWidth:1,showLine:false},
-    {label:'7-day average',data:roll,borderColor:teal,backgroundColor:teal,pointRadius:0,borderWidth:2.5,tension:0.3}
-  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:txc,boxWidth:10,font:{size:11}}}},
-    scales:{x:{ticks:{color:txc,font:{size:9},maxRotation:60,autoSkip:true,maxTicksLimit:12},grid:{display:false}},y:{ticks:{color:txc,font:{size:10}},grid:{color:gc}}}}});
+  // owner, 9 Dec 2026: the x axis is TIME, to scale. A gap with no weigh-ins takes its real width, and the
+  // window is the whole range asked for (90 days reads as 90 days even when it holds 20 entries).
+  const dn=d=>Math.round(Date.parse(d+'T12:00:00Z')/864e5), dd=n=>new Date(n*864e5);
+  const xMax=dn(today), xMin=wtRange>=99999?(pts.length?dn(pts[0].date):xMax-30):dn(from), span=xMax-xMin;
+  const tickFmt=n=>dd(n).toLocaleDateString('en-GB',span<=120?{day:'numeric',month:'short',timeZone:'UTC'}:span<=800?{month:'short',year:'2-digit',timeZone:'UTC'}:{year:'numeric',timeZone:'UTC'});
+  wtChart=new Chart(document.getElementById('fdWtChart'),{type:'line',data:{datasets:[
+    {label:'Weigh-in',data:pts.map(w=>({x:dn(w.date),y:w.kg})),borderColor:txc,backgroundColor:txc,pointRadius:pts.length>120?1:2.5,borderWidth:1,showLine:false},
+    {label:'7-day average',data:pts.map((w,k)=>({x:dn(w.date),y:roll[k]})),borderColor:teal,backgroundColor:teal,pointRadius:0,borderWidth:2.5,tension:0.3,spanGaps:true}
+  ]},options:{responsive:true,maintainAspectRatio:false,parsing:true,plugins:{legend:{labels:{color:txc,boxWidth:10,font:{size:11}}},
+      tooltip:{callbacks:{title:it=>it.length?dd(it[0].parsed.x).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):''}}},
+    scales:{x:{type:'linear',min:xMin,max:xMax,ticks:{color:txc,font:{size:9},maxRotation:0,autoSkip:true,maxTicksLimit:6,callback:v=>tickFmt(v)},grid:{display:false}},y:{ticks:{color:txc,font:{size:10}},grid:{color:gc}}}}});
 }
 
 // ---------- meal photo estimate ----------
