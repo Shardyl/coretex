@@ -221,6 +221,7 @@ select:focus,input:focus,textarea:focus{border-color:var(--teal);box-shadow:0 0 
 .chart-toggle button.active{background:var(--teal);color:var(--on-teal);border-color:var(--teal)}
 .btn-sm{border-radius:999px;padding:6px 12px}
 .export-btn{background:var(--surface);color:var(--ink);border:1px solid var(--border2);border-radius:12px}
+.install-btn{background:var(--teal);color:var(--on-teal);border-radius:12px}
 .modal{background:linear-gradient(180deg,var(--card-top),var(--surface));border-top:1px solid var(--border2)}
 .modal-bg{background:rgba(0,0,0,0.6)}
 select,input[type=text],input[type=number],input[type=date],textarea{background:var(--surface2);border:1px solid var(--border2)}
@@ -1030,7 +1031,7 @@ function saveBodyweight(){store(BW_KEY,bodyweightLog);if(typeof queueSync==='fun
 // Sync is whole-document: the dataset is a few hundred rows, there is one device, and a full
 // push/pull is far easier to reason about than field-level merge. The server upserts by id and
 // never hard-deletes, so a partial push can never wipe history.
-const APP_VERSION='226';                         // keep in step with CACHE in sw.js
+const APP_VERSION='227';                         // keep in step with CACHE in sw.js
 // The app now lives on its own hostname, so API calls go to the box by absolute URL (the
 // cockpit's CORS regex already allows *.coretex.uk). Auth is a long-lived device key delivered
 // once via the setup link's #k= fragment — stored locally, stripped from the URL, never typed.
@@ -3459,10 +3460,10 @@ window.openInstallHelp=async function(){
 
 init();
 </script>
-<script src="food.js?v=226"></script>
-<script src="mobility.js?v=226"></script>
-<script src="calisthenics.js?v=226"></script>
-<script src="share.js?v=226"></script>
-<script src="physio.js?v=226"></script>
+<script src="food.js?v=227"></script>
+<script src="mobility.js?v=227"></script>
+<script src="calisthenics.js?v=227"></script>
+<script src="share.js?v=227"></script>
+<script src="physio.js?v=227"></script>
 </body>
 </html>
