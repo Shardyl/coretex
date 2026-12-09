@@ -79,6 +79,11 @@ window.foodTimeWheelSet=function(id,clear){
 };
 // Eaten-at for food logged on the day. He fasts until break-fast and often logs dinner hours ahead to plan, so food
 // logged before today's break-fast is PLANNED (no time); settleEatenTimes() stamps it when the fast is broken.
+// owner, 9 Dec 2026: meals are often logged the day before, so a new entry defaults to the usual break-fast
+// time (16:00) on the day being logged, never the clock at the moment of typing. "Now" overrides it.
+const EAT_DEFAULT='16:00';
+function defaultAt(day){return atTime(day||foodDay,EAT_DEFAULT);}
+window.foodTimeNow=function(id){const v=nowHM(),i=document.getElementById(id),b=document.getElementById(id+'_btn');if(i)i.value=v;if(b)b.textContent=v;};
 function nowAt(){
   if(foodDay!==localDay(new Date()))return null;
   const f=fastDay(foodDay);
@@ -1323,7 +1328,7 @@ window.foodRenderMeals=function(){
 };
 window.foodLogMeal=function(id){
   const m=savedMeals.find(x=>x.id===id);if(!m)return;
-  (m.items||[]).forEach(i=>foodLog.push({id:newId('fl'),date:foodDay,at:nowAt(),meal:mealFor(nowAt()),foodId:i.foodId||null,name:i.name,
+  (m.items||[]).forEach(i=>foodLog.push({id:newId('fl'),date:foodDay,at:defaultAt(),meal:mealFor(defaultAt()),foodId:i.foodId||null,name:i.name,
     qtyG:i.qtyG??null,kcal:i.kcal??null,protein:i.protein??null,carbs:i.carbs??null,fat:i.fat??null,
     unitLabel:i.unitLabel||null,unitCount:i.unitCount??null}));
   saveFoodLog();closeSheet();renderToday();toast(m.name+' added');
@@ -1452,7 +1457,7 @@ function portionView(food,entry){
         <option value="g" ${uLab==='g'?'selected':''}>grams</option></select></div></div>
     <div class="form-group"><label class="form-label">Amount (g)</label><input class="fd-input" type="number" id="fdG" value="${r1(grams)}" oninput="document.getElementById('fdUnit').value='g';document.getElementById('fdCnt').value='';document.getElementById('fdCnt').disabled=true;foodPortionCalc()"/></div>
     <button class="btn-sm" style="margin-bottom:10px" onclick="foodAddUnit()">+ Add my own unit (e.g. glass)</button>
-    <div class="form-group"><label class="form-label">Eaten at</label>${timePick('fdAtT',entry&&entry.at?tOf(entry.at):(entry?'':(foodDay===localDay(new Date())?nowHM():'')),true)}</div>
+    <div class="form-group"><label class="form-label">Eaten at</label><div style="display:flex;align-items:center;gap:8px">${timePick('fdAtT',entry&&entry.at?tOf(entry.at):(entry?'':EAT_DEFAULT),true)}<button type="button" class="btn-sm" onclick="foodTimeNow('fdAtT')">Now</button><span style="font-size:11px;color:var(--ink3)">${entry?'':'default '+EAT_DEFAULT}</span></div></div>
 
     <div class="card" id="fdCalc"></div>
     ${saved?'':`<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="fdKeep" checked/> Save to My foods</label>`}
@@ -1514,7 +1519,7 @@ window.foodSaveQuick=function(){
   const k=+document.getElementById('fdQK').value;
   if(!(k>0)){toast('Enter calories');return;}
   const num=id=>{const v=document.getElementById(id).value;return v===''?null:r1(+v);};
-  foodLog.push({id:newId('fl'),date:foodDay,at:nowAt(),meal:mealFor(nowAt()),foodId:null,name,qtyG:null,kcal:r0(k),
+  foodLog.push({id:newId('fl'),date:foodDay,at:defaultAt(),meal:mealFor(defaultAt()),foodId:null,name,qtyG:null,kcal:r0(k),
     protein:num('fdQP'),carbs:num('fdQC'),fat:num('fdQF')});
   saveFoodLog();closeSheet();renderToday();toast('Added');
 };
@@ -1961,7 +1966,7 @@ window.foodPhotoAdd=function(){
       foods.push(f);newFoods++;
     }
     const un=f&&(f.units||[]).find(u=>u.label==='portion'&&Math.abs(u.g-g)<0.5);
-    foodLog.push({id:newId('fl'),date:foodDay,at:nowAt(),meal:mealFor(nowAt()),foodId:f?f.id:null,name:it.name,qtyG:g,
+    foodLog.push({id:newId('fl'),date:foodDay,at:defaultAt(),meal:mealFor(defaultAt()),foodId:f?f.id:null,name:it.name,qtyG:g,
       kcal:r0(kc),protein:r1(v('protein',i)),carbs:r1(v('carbs',i)),fat:r1(v('fat',i)),notes:'photo estimate',
       unitLabel:un?'portion':null,unitCount:un?1:null});
     n++;
