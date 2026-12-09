@@ -316,7 +316,7 @@ function renderTodayInner(){
     ${isToday?weighCard():''}
     ${isFuture?'':healthCard(h,sess)}
     ${foodCard(list)}
-    <button class="fd-btn sec" onclick="foodCopyDay()">Copy ${dayLabel(shiftDay(foodDay,-1)).toLowerCase()}'s food to ${dayLabel(foodDay).toLowerCase()}</button>
+    ${list.length&&shiftDay(foodDay,1)<=shiftDay(localDay(new Date()),7)?`<button class="fd-btn sec" onclick="foodCopyDay()">Copy ${dayLabel(foodDay).toLowerCase()}'s food to ${dayLabel(shiftDay(foodDay,1)).toLowerCase()}</button>`:''}
   `;
 }
 // ---------- fasting (break-fast / close eating window) ----------
@@ -1246,11 +1246,17 @@ window.foodEditTargets=function(){
     saveTargets();closeModal();renderToday();toast('Targets saved');
   });
 };
+// owner, 9 Dec 2026: he plans the next day from the day he is on, so the copy goes FORWARD (this day -> the next),
+// asks first (a mis-tap copied 12 items on 9 Dec), keeps each item's time a day later, then opens the next day.
 window.foodCopyDay=function(){
-  const src=entriesFor(shiftDay(foodDay,-1));
-  if(!src.length){toast('Nothing logged the day before');return;}
-  src.forEach(e=>foodLog.push(Object.assign({},e,{id:newId('fl'),date:foodDay,at:null})));
-  saveFoodLog();renderToday();toast(src.length+' items copied');
+  const src=entriesFor(foodDay), next=shiftDay(foodDay,1);
+  if(!src.length){toast('Nothing logged on this day');return;}
+  const have=entriesFor(next).length, nm=d=>dayLabel(d).toLowerCase();
+  if(!confirm('Copy '+src.length+' item'+(src.length===1?'':'s')+' from '+nm(foodDay)+' to '+nm(next)+'?'+
+    (have?'\n\n'+nm(next).replace(/^./,c=>c.toUpperCase())+' already has '+have+' item'+(have===1?'':'s')+'; these are added on top.':'')))return;
+  src.forEach(e=>{const at=e.at?new Date(new Date(e.at).getTime()+864e5).toISOString():null;
+    foodLog.push(Object.assign({},e,{id:newId('fl'),date:next,at,meal:mealFor(at)}));});
+  saveFoodLog();foodShiftDay(1);toast(src.length+' items copied to '+nm(next));
 };
 
 // ---------- add / edit sheet ----------
