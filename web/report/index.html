@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b1416">
+<title>Fitness report</title>
+<style>
+:root{--bg:#0b1416;--card:#121e21;--card2:#18272b;--ink:#eef4f3;--ink2:#b5c4c2;--ink3:#7d8f8d;--line:#22343a;
+  --teal:#2ec4a6;--teal2:rgba(46,196,166,.16);--amber:#f0b44c;--red:#ef6b6b;--blue:#6aa8ff;--r:16px}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;-webkit-text-size-adjust:100%}
+body{background:radial-gradient(120% 60% at 50% -10%,#123236 0%,var(--bg) 60%) fixed;min-height:100vh}
+.wrap{max-width:860px;margin:0 auto;padding:18px 14px calc(40px + env(safe-area-inset-bottom))}
+header h1{font-size:24px;font-weight:800;letter-spacing:-.01em}
+header .sub{color:var(--ink3);font-size:13px;margin-top:2px}
+.bar{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:14px -14px 0;padding:0 14px}
+.bar::-webkit-scrollbar{display:none}
+.chip{flex-shrink:0;background:var(--card);border:1px solid var(--line);color:var(--ink2);border-radius:999px;padding:7px 14px;font:600 13px inherit;cursor:pointer;font-family:inherit}
+.chip.on{background:var(--teal);border-color:var(--teal);color:#06201b}
+.tabs{position:sticky;top:0;z-index:5;background:linear-gradient(var(--bg) 80%,transparent);padding-top:10px;padding-bottom:6px}
+.tab{flex-shrink:0;background:none;border:0;color:var(--ink3);font:600 14px inherit;font-family:inherit;padding:8px 12px;border-bottom:2px solid transparent;cursor:pointer}
+.tab.on{color:var(--ink);border-bottom-color:var(--teal)}
+.range{display:flex;gap:8px;align-items:center;margin-top:8px;color:var(--ink3);font-size:12px;flex-wrap:wrap}
+.range input{background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:6px 8px;font:13px inherit;font-family:inherit;color-scheme:dark}
+.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-top:12px}
+.card h2{font-size:15px;font-weight:700;margin-bottom:10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.card h2 small{font-size:12px;color:var(--ink3);font-weight:500}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:620px){.kpis{grid-template-columns:repeat(4,1fr)}}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.kpi .v{font-size:22px;font-weight:800;letter-spacing:-.01em}
+.kpi .v small{font-size:12px;color:var(--ink3);font-weight:600}
+.kpi .l{font-size:11.5px;color:var(--ink3);margin-top:2px}
+.kpi .d{font-size:12px;font-weight:700;margin-top:4px}
+.up{color:var(--red)}.down{color:var(--teal)}.flat{color:var(--ink3)}.good{color:var(--teal)}.bad{color:var(--red)}
+.chart{position:relative;height:230px}
+.chart.tall{height:280px}
+.prog{height:10px;background:var(--card);border-radius:99px;overflow:hidden;border:1px solid var(--line)}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--teal),#7fe3cd);border-radius:99px}
+.row{display:flex;justify-content:space-between;font-size:12px;color:var(--ink3);margin-top:6px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--ink3);font-weight:600;font-size:11.5px;padding:6px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap}
+.tw{overflow-x:auto;margin:0 -4px}
+.badge{display:inline-block;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:99px;background:var(--teal2);color:var(--teal);margin-left:4px}
+.badge.a{background:rgba(240,180,76,.16);color:var(--amber)}.badge.r{background:rgba(239,107,107,.16);color:var(--red)}
+select{width:100%;background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:10px 12px;font:14px inherit;font-family:inherit;margin-bottom:10px}
+.note{font-size:12px;color:var(--ink3);margin-top:8px;line-height:1.5}
+.more{display:block;width:100%;margin-top:10px;background:none;border:1px solid var(--line);color:var(--ink2);border-radius:12px;padding:9px;font:600 13px inherit;font-family:inherit;cursor:pointer}
+.pdf{background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:8px 12px;font:600 13px inherit;font-family:inherit;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.empty{color:var(--ink3);font-size:13px;padding:6px 0}
+.msg{text-align:center;padding:80px 20px;color:var(--ink2)}
+@media print{
+  :root{--bg:#fff;--card:#fff;--card2:#fff;--ink:#111;--ink2:#333;--ink3:#666;--line:#ddd}
+  body{background:#fff}.tabs,.bar,.range,.pdf,.more,select{display:none!important}
+  .sec{display:block!important;break-inside:avoid-page}.card{break-inside:avoid}
+  .tw{overflow:visible}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div><h1>Fitness report</h1><div class="sub" id="sub">Loading&hellip;</div></div>
+    <button class="pdf" onclick="printAll()" id="pdfBtn" style="display:none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z"/><path d="M12 11v6"/><path d="M9.5 14.5l2.5 2.5l2.5 -2.5"/></svg>PDF</button>
+  </header>
+  <div class="tabs" id="tabsBox" style="display:none">
+    <div class="bar" id="tabs"></div>
+    <div class="bar" id="ranges" style="margin-top:8px"></div>
+    <div class="range" id="custom"><span>From</span><input type="date" id="rFrom"><span>to</span><input type="date" id="rTo"></div>
+  </div>
+  <main id="main"><div class="msg">Loading the report&hellip;</div></main>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const TOKEN=(location.hash||'').replace(/^#/,'').trim();
+let D=null, TAB='summary', FROM=null, TO=null, RANGE=90, EX='', CX='', charts=[], SHOW={};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+const shift=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);};
+const dn=d=>Math.round(Date.parse(d+'T12:00:00Z')/864e5), dd=n=>new Date(n*864e5);
+const fmtD=d=>d?new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'';
+const fmtT=iso=>iso?new Date(iso).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Dubai'}):'';
+const r1=v=>v==null||isNaN(v)?null:Math.round(v*10)/10;
+const avg=a=>{a=a.filter(v=>v!=null&&!isNaN(v));return a.length?a.reduce((x,y)=>x+y,0)/a.length:null;};
+const nf=v=>v==null?'—':Math.round(v).toLocaleString('en-GB');
+const inR=d=>d>=FROM&&d<=TO;
+const cs=()=>({ink3:'#7d8f8d',line:'rgba(255,255,255,.06)',teal:'#2ec4a6',amber:'#f0b44c',red:'#ef6b6b',blue:'#6aa8ff',ink2:'#b5c4c2'});
+
+async function load(){
+  if(!TOKEN){$('main').innerHTML='<div class="msg">This report needs its private link.</div>';$('sub').textContent='';return;}
+  try{
+    const r=await fetch('/api/report/'+encodeURIComponent(TOKEN),{cache:'no-store',referrerPolicy:'no-referrer'});
+    if(!r.ok){$('main').innerHTML='<div class="msg">This link is not active. Ask for a new one.</div>';$('sub').textContent='';return;}
+    D=await r.json();
+  }catch(e){$('main').innerHTML='<div class="msg">Could not load the report. Check your connection and try again.</div>';return;}
+  $('sub').textContent='Shared with '+D.label+' · updated '+fmtD(D.generated);
+  $('tabsBox').style.display='';$('pdfBtn').style.display='';
+  setRange(90);
+}
+function setRange(n){
+  RANGE=n;TO=today();
+  if(n==='all'){let first=TO;D.sections.forEach(s=>{const x=D[s.key];if(!x)return;['log','days','sessions','results'].forEach(k=>{(x[k]||[]).forEach(r=>{if(r[0]&&r[0]<first)first=r[0];});});});FROM=first;}
+  else FROM=shift(TO,-n+1);
+  $('rFrom').value=FROM;$('rTo').value=TO;render();
+}
+$('rFrom').onchange=()=>{if($('rFrom').value){FROM=$('rFrom').value;RANGE='custom';render();}};
+$('rTo').onchange=()=>{if($('rTo').value){TO=$('rTo').value;RANGE='custom';render();}};
+
+function render(){
+  const tabs=[['summary','Summary']].concat(D.sections.map(s=>[s.key,short(s.key)]));
+  $('tabs').innerHTML=tabs.map(([k,l])=>`<button class="tab${TAB===k?' on':''}" onclick="TAB='${k}';render()">${l}</button>`).join('');
+  $('ranges').innerHTML=[[30,'30 days'],[90,'90 days'],[180,'6 months'],[365,'1 year'],[1826,'5 years'],['all','All time']]
+    .map(([n,l])=>`<button class="chip${RANGE===n?' on':''}" onclick="setRange(${typeof n==='number'?n:"'all'"})">${l}</button>`).join('');
+  charts.forEach(c=>c.destroy());charts=[];
+  const keys=window._printing?['summary'].concat(D.sections.map(s=>s.key)):[TAB];
+  $('main').innerHTML=keys.map(k=>`<section class="sec" id="s_${k}">${window._printing&&k!=='summary'?`<h2 style="margin:22px 0 0;font-size:18px">${esc(label(k))}</h2>`:''}${(VIEW[k]||(()=>''))()}</section>`).join('');
+  keys.forEach(k=>{try{(DRAW[k]||(()=>{}))();}catch(e){console.error(e);}});
+}
+const short=k=>({weight:'Weight',bodycomp:'Body comp',nutrition:'Nutrition',fasting:'Fasting',training:'Strength',cardio:'Cardio',activity:'Activity',glucose:'Glucose',labs:'Blood tests'}[k]||k);
+const label=k=>(D.sections.find(s=>s.key===k)||{}).label||short(k);
+const has=k=>D.sections.some(s=>s.key===k)&&D[k]&&!D[k].error;
+function printAll(){window._printing=true;render();setTimeout(()=>{window.print();window._printing=false;render();},700);}
+
+// ---------- helpers ----------
+function roll7(log){return log.map(([d])=>{const lo=shift(d,-6);const v=log.filter(x=>x[0]>=lo&&x[0]<=d).map(x=>x[1]);return r1(avg(v));});}
+function prevWindow(){const span=dn(TO)-dn(FROM)+1;return [shift(FROM,-span),shift(FROM,-1)];}
+function delta(cur,prev,unit,goodDown){
+  if(cur==null||prev==null)return '';
+  const d=r1(cur-prev);if(!d)return `<div class="d flat">same as previous period</div>`;
+  const cls=goodDown==null?'flat':((d<0)===goodDown?'good':'bad');
+  return `<div class="d ${cls}">${d>0?'+':''}${d}${unit} vs previous period</div>`;
+}
+function timeChart(id,datasets,opts){
+  const c=cs(),xMin=dn(FROM),xMax=dn(TO),span=xMax-xMin;
+  const tf=n=>dd(n).toLocaleDateString('en-GB',span<=120?{day:'numeric',month:'short',timeZone:'UTC'}:span<=800?{month:'short',year:'2-digit',timeZone:'UTC'}:{year:'numeric',timeZone:'UTC'});
+  const scales={x:{type:'linear',min:xMin,max:xMax,ticks:{color:c.ink3,font:{size:10},maxRotation:0,maxTicksLimit:6,callback:v=>tf(v)},grid:{display:false}},
+    y:Object.assign({ticks:{color:c.ink3,font:{size:10}},grid:{color:c.line}},(opts&&opts.y)||{})};
+  if(opts&&opts.y2)scales.y2=Object.assign({position:'right',ticks:{color:c.ink3,font:{size:10}},grid:{display:false}},opts.y2);
+  const el=$(id);if(!el)return;
+  charts.push(new Chart(el,{type:'line',data:{datasets},options:{responsive:true,maintainAspectRatio:false,animation:window._printing?false:{duration:400},
+    interaction:{mode:'nearest',intersect:false},
+    plugins:{legend:{labels:{color:c.ink2,boxWidth:10,font:{size:11}}},tooltip:{callbacks:{title:it=>it.length?fmtD(dd(it[0].parsed.x).toISOString().slice(0,10)):''}}},scales}}));
+}
+const pts=(rows,i,f)=>rows.filter(r=>inR(r[0])&&r[i]!=null).map(r=>({x:dn(r[0]),y:f?f(r[i]):r[i]}));
+function tableMore(id,rowsHtml,head,limit){
+  limit=limit||12;const all=rowsHtml.length,open=SHOW[id]||window._printing;
+  return `<div class="tw"><table><thead><tr>${head}</tr></thead><tbody>${(open?rowsHtml:rowsHtml.slice(0,limit)).join('')||`<tr><td colspan="9" class="empty">Nothing in this period.</td></tr>`}</tbody></table></div>
+    ${all>limit&&!window._printing?`<button class="more" onclick="SHOW['${id}']=!SHOW['${id}'];render()">${open?'Show fewer':'Show all '+all}</button>`:''}`;
+}
+
+// ---------- views ----------
+const VIEW={}, DRAW={};
+VIEW.summary=()=>{
+  const out=[], [pf,pt]=prevWindow(), pin=d=>d>=pf&&d<=pt;
+  const k=[];
+  if(has('weight')){
+    const log=D.weight.log, r=roll7(log), last=log.filter(x=>inR(x[0])).length?r[log.map(x=>x[0]).lastIndexOf(log.filter(x=>inR(x[0])).slice(-1)[0][0])]:null;
+    const prevI=log.map(x=>x[0]).filter(pin);const prevAvg=prevI.length?r[log.map(x=>x[0]).lastIndexOf(prevI.slice(-1)[0])]:null;
+    k.push(`<div class="kpi"><div class="v">${last??'—'}<small> kg</small></div><div class="l">7-day average weight</div>${delta(last,prevAvg,' kg',true)}</div>`);
+  }
+  if(has('bodycomp')){const v=D.bodycomp.days.filter(x=>inR(x[0])&&x[2]!=null),p=D.bodycomp.days.filter(x=>pin(x[0])&&x[2]!=null);
+    const cur=v.length?r1(avg(v.slice(-7).map(x=>x[2]))):null,pr=p.length?r1(avg(p.slice(-7).map(x=>x[2]))):null;
+    k.push(`<div class="kpi"><div class="v">${cur??'—'}<small> %</small></div><div class="l">Body fat (scale, 7-reading avg)</div>${delta(cur,pr,'%',true)}</div>`);}
+  if(has('nutrition')){const v=D.nutrition.days.filter(x=>inR(x[0])&&x[1]>0),p=D.nutrition.days.filter(x=>pin(x[0])&&x[1]>0);
+    const a=avg(v.map(x=>x[1])),pa=avg(p.map(x=>x[1])),pr=avg(v.map(x=>x[2]));
+    k.push(`<div class="kpi"><div class="v">${nf(a)}<small> kcal</small></div><div class="l">Average daily intake</div>${delta(a!=null?Math.round(a):null,pa!=null?Math.round(pa):null,' kcal',null)}</div>`);
+    k.push(`<div class="kpi"><div class="v">${nf(pr)}<small> g</small></div><div class="l">Average daily protein</div></div>`);}
+  if(has('training')){const s=D.training.sessions.filter(x=>inR(x[0])),days=new Set(s.map(x=>x[0])).size,prs=s.filter(x=>x[7]).length;
+    const pdays=new Set(D.training.sessions.filter(x=>pin(x[0])).map(x=>x[0])).size;
+    k.push(`<div class="kpi"><div class="v">${days}</div><div class="l">Strength sessions</div>${delta(days,pdays,'',false)}</div>`);
+    k.push(`<div class="kpi"><div class="v">${prs}</div><div class="l">Strength PRs (volume load)</div></div>`);}
+  if(has('cardio')){const s=D.cardio.sessions.filter(x=>inR(x[0])),ps=D.cardio.sessions.filter(x=>pin(x[0]));
+    k.push(`<div class="kpi"><div class="v">${s.length}</div><div class="l">Cardio sessions</div>${delta(s.length,ps.length,'',false)}</div>`);}
+  if(has('activity')){const v=D.activity.days.filter(x=>inR(x[0])),p=D.activity.days.filter(x=>pin(x[0]));
+    const st=avg(v.map(x=>x[1]||null)),pst=avg(p.map(x=>x[1]||null)),sl=avg(v.map(x=>x[4]||null));
+    k.push(`<div class="kpi"><div class="v">${nf(st)}</div><div class="l">Average daily steps</div>${delta(st!=null?Math.round(st):null,pst!=null?Math.round(pst):null,'',false)}</div>`);
+    k.push(`<div class="kpi"><div class="v">${sl?r1(sl/60):'—'}<small> h</small></div><div class="l">Average sleep</div></div>`);}
+  out.push(`<div class="card"><h2>This period <small>${fmtD(FROM)} to ${fmtD(TO)}</small></h2><div class="kpis">${k.join('')}</div>
+    <div class="note">Changes compare against the same length of time immediately before.</div></div>`);
+  if(has('weight')&&D.weight.goal&&D.weight.goal.startKg&&D.weight.goal.goalKg){
+    const g=D.weight.goal,log=D.weight.log,r=roll7(log),cur=r.length?r[r.length-1]:null;
+    const pct=cur==null?0:Math.max(0,Math.min(100,(g.startKg-cur)/(g.startKg-g.goalKg)*100));
+    out.push(`<div class="card"><h2>Goal <small>${fmtD(g.startDate)} to ${fmtD(g.goalDate)}</small></h2>
+      <div class="prog"><i style="width:${pct.toFixed(0)}%"></i></div>
+      <div class="row"><span>Start ${g.startKg} kg</span><span>Now ${cur??'—'} kg (7-day avg)</span><span>Goal ${g.goalKg} kg</span></div>
+      ${g.milestoneKg?`<div class="note">Milestone: ${g.milestoneKg} kg${g.milestoneFat?' at about '+g.milestoneFat+'% body fat':''}. ${cur!=null?Math.max(0,r1(cur-g.milestoneKg))+' kg to go.':''}</div>`:''}</div>`);
+  }
+  if(has('weight'))out.push(`<div class="card"><h2>Weight</h2><div class="chart"><canvas id="c_sumw"></canvas></div></div>`);
+  return out.join('');
+};
+DRAW.summary=()=>{if(has('weight'))weightChart('c_sumw');};
+
+function weightChart(id){
+  const c=cs(),log=D.weight.log,r=roll7(log);
+  const ds=[{type:'scatter',label:'Weigh-in',data:pts(log,1),borderColor:c.ink3,backgroundColor:c.ink3,pointRadius:2.2},
+    {type:'line',label:'7-day average',data:log.map((x,i)=>({x:dn(x[0]),y:r[i],d:x[0]})).filter(p=>inR(p.d)),borderColor:c.teal,backgroundColor:c.teal,pointRadius:0,borderWidth:2.5,tension:.3}];
+  const g=D.weight.goal||{};
+  if(g.goalKg)ds.push({type:'line',label:'Goal',data:[{x:dn(FROM),y:g.goalKg},{x:dn(TO),y:g.goalKg}],borderColor:c.amber,borderDash:[5,5],pointRadius:0,borderWidth:1.5});
+  timeChart(id,ds);
+}
+VIEW.weight=()=>{
+  if(!has('weight'))return '';
+  const log=D.weight.log,r=roll7(log),rows=log.map((x,i)=>[x,r[i]]).filter(([x])=>inR(x[0])).reverse();
+  const v=rows.map(([x])=>x[1]);
+  return `<div class="card"><h2>Weight <small>${rows.length} weigh-ins</small></h2><div class="chart tall"><canvas id="c_w"></canvas></div>
+    <div class="note">Daily weight moves with water and food. The 7-day average is the number to judge.</div></div>
+    <div class="card"><div class="kpis">
+      <div class="kpi"><div class="v">${v.length?Math.min(...v):'—'}<small> kg</small></div><div class="l">Lowest</div></div>
+      <div class="kpi"><div class="v">${v.length?Math.max(...v):'—'}<small> kg</small></div><div class="l">Highest</div></div>
+      <div class="kpi"><div class="v">${rows.length?rows[0][1]:'—'}<small> kg</small></div><div class="l">Latest 7-day avg</div></div>
+      <div class="kpi"><div class="v">${rows.length>1?((d=>(d>0?'+':'')+d)(r1(rows[0][1]-rows[rows.length-1][1]))):'—'}<small> kg</small></div><div class="l">Change in period (avg)</div></div></div></div>
+    <div class="card"><h2>Weigh-ins</h2>${tableMore('tw',rows.map(([x,a])=>`<tr><td>${fmtD(x[0])}</td><td class="n">${x[1]} kg</td><td class="n">${a??''} kg</td></tr>`),'<th>Date</th><th class="n">Weight</th><th class="n">7-day avg</th>')}</div>`;
+};
+DRAW.weight=()=>{if(has('weight'))weightChart('c_w');};
+
+VIEW.bodycomp=()=>{
+  if(!has('bodycomp'))return '';
+  const rows=D.bodycomp.days.filter(x=>inR(x[0])).reverse();
+  return `<div class="card"><h2>Body composition <small>${rows.length} days</small></h2><div class="chart tall"><canvas id="c_bc"></canvas></div>
+    <div class="note">From a smart scale (first reading each day). Its body fat figure is an electrical estimate that moves with hydration: read it as a trend, not an exact value.</div></div>
+    <div class="card"><h2>Readings</h2>${tableMore('tbc',rows.map(x=>`<tr><td>${fmtD(x[0])}</td><td class="n">${x[1]??''} kg</td><td class="n">${x[2]??''}%</td></tr>`),'<th>Date</th><th class="n">Weight</th><th class="n">Body fat</th>')}</div>`;
+};
+DRAW.bodycomp=()=>{if(!has('bodycomp'))return;const c=cs(),d=D.bodycomp.days;
+  timeChart('c_bc',[{type:'line',label:'Body fat %',data:pts(d,2),borderColor:c.amber,backgroundColor:c.amber,pointRadius:2.5,tension:.3,yAxisID:'y'},
+    {type:'line',label:'Weight kg',data:pts(d,1),borderColor:c.teal,backgroundColor:c.teal,pointRadius:2,tension:.3,yAxisID:'y2'}],{y:{title:{display:true,text:'%',color:c.ink3}},y2:{title:{display:true,text:'kg',color:c.ink3}}});};
+
+VIEW.nutrition=()=>{
+  if(!has('nutrition'))return '';
+  const t=D.nutrition.targets||{},rows=D.nutrition.days.filter(x=>inR(x[0])&&x[1]>0);
+  const a=i=>avg(rows.map(x=>x[i]));
+  const k=a(1),p=a(2),c=a(3),f=a(4),tot=(p||0)*4+(c||0)*4+(f||0)*9;
+  const onT=t.kcal?rows.filter(x=>x[1]<=t.kcal).length:null;
+  return `<div class="card"><div class="kpis">
+      <div class="kpi"><div class="v">${nf(k)}<small> kcal</small></div><div class="l">Daily average${t.kcal?' (target '+nf(t.kcal)+')':''}</div></div>
+      <div class="kpi"><div class="v">${nf(p)}<small> g</small></div><div class="l">Protein${t.protein?' (target '+t.protein+' g)':''}</div></div>
+      <div class="kpi"><div class="v">${nf(c)}<small> g</small></div><div class="l">Carbs</div></div>
+      <div class="kpi"><div class="v">${nf(f)}<small> g</small></div><div class="l">Fat</div></div></div>
+      ${tot?`<div class="note">Split by calories: protein ${Math.round(p*4/tot*100)}%, carbs ${Math.round(c*4/tot*100)}%, fat ${Math.round(f*9/tot*100)}%. ${onT!=null?onT+' of '+rows.length+' logged days at or under the calorie target.':''}</div>`:''}</div>
+    <div class="card"><h2>Daily calories <small>${rows.length} days logged</small></h2><div class="chart tall"><canvas id="c_n"></canvas></div></div>
+    <div class="card"><h2>Daily protein</h2><div class="chart"><canvas id="c_np"></canvas></div></div>
+    <div class="card"><h2>Days</h2>${tableMore('tn',rows.slice().reverse().map(x=>`<tr><td>${fmtD(x[0])}</td><td class="n">${nf(x[1])}</td><td class="n">${nf(x[2])}</td><td class="n">${nf(x[3])}</td><td class="n">${nf(x[4])}</td></tr>`),'<th>Date</th><th class="n">kcal</th><th class="n">Protein</th><th class="n">Carbs</th><th class="n">Fat</th>')}</div>`;
+};
+DRAW.nutrition=()=>{if(!has('nutrition'))return;const c=cs(),t=D.nutrition.targets||{},d=D.nutrition.days.filter(x=>x[1]>0);
+  const ds=[{type:'bar',label:'kcal',data:pts(d,1),backgroundColor:'rgba(46,196,166,.55)',borderRadius:3,barPercentage:.9,categoryPercentage:1}];
+  if(t.kcal)ds.push({type:'line',label:'Target',data:[{x:dn(FROM),y:t.kcal},{x:dn(TO),y:t.kcal}],borderColor:c.amber,borderDash:[5,5],pointRadius:0,borderWidth:1.5});
+  timeChart('c_n',ds,{y:{beginAtZero:true}});
+  const ps=[{type:'line',label:'Protein g',data:pts(d,2),borderColor:c.blue,backgroundColor:c.blue,pointRadius:1.8,tension:.25}];
+  if(t.protein)ps.push({type:'line',label:'Target',data:[{x:dn(FROM),y:t.protein},{x:dn(TO),y:t.protein}],borderColor:c.amber,borderDash:[5,5],pointRadius:0,borderWidth:1.5});
+  timeChart('c_np',ps,{y:{beginAtZero:true}});};
+
+VIEW.fasting=()=>{
+  if(!has('fasting'))return '';
+  const rows=D.fasting.days.filter(x=>inR(x[0])&&(x[1]||x[5]));
+  const fh=avg(rows.map(x=>x[3])),wh=avg(rows.map(x=>x[4]));
+  return `<div class="card"><div class="kpis">
+      <div class="kpi"><div class="v">${fh?r1(fh):'—'}<small> h</small></div><div class="l">Average fast</div></div>
+      <div class="kpi"><div class="v">${wh?r1(wh):'—'}<small> h</small></div><div class="l">Average eating window</div></div>
+      <div class="kpi"><div class="v">${rows.filter(x=>x[3]>=16).length}</div><div class="l">Fasts of 16 h or more</div></div>
+      <div class="kpi"><div class="v">${rows.filter(x=>x[5]).length}</div><div class="l">Free days</div></div></div></div>
+    <div class="card"><h2>Fast length</h2><div class="chart"><canvas id="c_f"></canvas></div></div>
+    <div class="card"><h2>Days</h2>${tableMore('tf',rows.slice().reverse().map(x=>`<tr><td>${fmtD(x[0])}${x[5]?'<span class="badge a">free day</span>':''}</td><td class="n">${fmtT(x[1])}</td><td class="n">${fmtT(x[2])}</td><td class="n">${x[3]!=null?x[3]+' h':''}</td><td class="n">${x[4]!=null?x[4]+' h':''}</td></tr>`),'<th>Date</th><th class="n">Broke fast</th><th class="n">Closed</th><th class="n">Fast</th><th class="n">Window</th>')}
+    <div class="note">Times are Dubai time. A fast runs from the previous day's last meal to this day's first.</div></div>`;
+};
+DRAW.fasting=()=>{if(!has('fasting'))return;const c=cs();
+  timeChart('c_f',[{type:'bar',label:'Fast (h)',data:pts(D.fasting.days,3),backgroundColor:'rgba(106,168,255,.6)',borderRadius:3},
+    {type:'line',label:'16 h',data:[{x:dn(FROM),y:16},{x:dn(TO),y:16}],borderColor:c.amber,borderDash:[5,5],pointRadius:0,borderWidth:1.5}],{y:{beginAtZero:true}});};
+
+VIEW.training=()=>{
+  if(!has('training'))return '';
+  const all=D.training.sessions,s=all.filter(x=>inR(x[0]));
+  const names=[...new Set(all.map(x=>x[1]))].sort();
+  if(EX&&!names.includes(EX))EX='';
+  const pick=EX?s.filter(x=>x[1]===EX):s;
+  const prs=s.filter(x=>x[7]);
+  const fmtW=x=>{const w=String(x[2]||'');return /^bw/i.test(w)?w.toUpperCase()+(x[5]?' ('+x[5]+' kg)':''):(w?w+' kg':'');};
+  return `<div class="card"><h2>Strength training <small>${new Set(s.map(x=>x[0])).size} sessions</small></h2>
+      <select onchange="EX=this.value;render()"><option value="">All exercises</option>${names.map(n=>`<option ${n===EX?'selected':''}>${esc(n)}</option>`).join('')}</select>
+      <div class="chart tall"><canvas id="c_t"></canvas></div>
+      <div class="note">${EX?'Volume load = kg on the bar (or bodyweight) x total reps. A badge marks a new best for the exercise.':'Total volume load per week across all exercises. Pick an exercise to see its own progress.'}</div></div>
+    ${!EX?`<div class="card"><h2>PRs in this period <small>${prs.length}</small></h2>${tableMore('tpr',prs.slice().reverse().map(x=>`<tr><td>${fmtD(x[0])}</td><td>${esc(x[1])}</td><td class="n">${fmtW(x)}</td><td class="n">${(x[3]||[]).join(' / ')}</td><td class="n">${nf(x[6])}</td></tr>`),'<th>Date</th><th>Exercise</th><th class="n">Weight</th><th class="n">Sets</th><th class="n">Volume</th>',8)}</div>`:''}
+    <div class="card"><h2>${EX?esc(EX):'Sessions'}</h2>${tableMore('tt',pick.slice().reverse().map(x=>`<tr><td>${fmtD(x[0])}${x[7]?'<span class="badge">PR</span>':''}</td>${EX?'':`<td>${esc(x[1])}</td>`}<td class="n">${fmtW(x)}</td><td class="n">${(x[3]||[]).join(' / ')}</td><td class="n">${nf(x[6])}</td></tr>`),`<th>Date</th>${EX?'':'<th>Exercise</th>'}<th class="n">Weight</th><th class="n">Sets</th><th class="n">Volume</th>`)}</div>`;
+};
+DRAW.training=()=>{if(!has('training'))return;const c=cs(),all=D.training.sessions;
+  if(EX){const s=all.filter(x=>x[1]===EX&&x[6]!=null);
+    timeChart('c_t',[{type:'line',label:'Volume load',data:s.filter(x=>inR(x[0])).map(x=>({x:dn(x[0]),y:x[6]})),borderColor:c.teal,backgroundColor:s.filter(x=>inR(x[0])).map(x=>x[7]?c.amber:c.teal),pointRadius:s.filter(x=>inR(x[0])).map(x=>x[7]?5:3),tension:.25},
+      {type:'line',label:'Kg',data:s.filter(x=>inR(x[0])&&x[5]!=null).map(x=>({x:dn(x[0]),y:x[5]})),borderColor:c.ink3,backgroundColor:c.ink3,pointRadius:2,borderDash:[3,3],yAxisID:'y2'}],{y2:{}});
+  }else{const wk={};all.filter(x=>inR(x[0])&&x[6]).forEach(x=>{const d=new Date(x[0]+'T12:00:00Z'),off=(d.getUTCDay()+6)%7,m=shift(x[0],-off);wk[m]=(wk[m]||0)+x[6];});
+    timeChart('c_t',[{type:'bar',label:'Volume load per week',data:Object.entries(wk).map(([d,v])=>({x:dn(d)+3,y:Math.round(v)})),backgroundColor:'rgba(46,196,166,.6)',borderRadius:4}],{y:{beginAtZero:true}});}};
+
+VIEW.cardio=()=>{
+  if(!has('cardio'))return '';
+  const all=D.cardio.sessions,s=all.filter(x=>inR(x[0]));
+  const names=[...new Set(all.map(x=>x[1]).filter(Boolean))].sort();
+  if(CX&&!names.includes(CX))CX='';
+  const pick=CX?s.filter(x=>x[1]===CX):s, vo=D.cardio.vo2.filter(x=>inR(x[0]));
+  const mins=t=>{if(!t)return 0;const p=String(t).split(':').map(Number);return p.length===2?p[0]+p[1]/60:p.length===3?p[0]*60+p[1]+p[2]/60:(+t||0);};
+  const totMin=pick.reduce((a,x)=>a+mins(x[2]),0);
+  return `<div class="card"><h2>Cardio <small>${pick.length} sessions, ${Math.round(totMin/60*10)/10} h</small></h2>
+      <select onchange="CX=this.value;render()"><option value="">All sessions</option>${names.map(n=>`<option ${n===CX?'selected':''}>${esc(n)}</option>`).join('')}</select>
+      <div class="chart tall"><canvas id="c_c"></canvas></div><div class="note">Average and peak heart rate per session.</div></div>
+    ${D.cardio.vo2.length?`<div class="card"><h2>VO2 max <small>${vo.length} in period</small></h2><div class="chart"><canvas id="c_v"></canvas></div></div>`:''}
+    <div class="card"><h2>Sessions</h2>${tableMore('tc',pick.slice().reverse().map(x=>`<tr><td>${fmtD(x[0])}</td>${CX?'':`<td>${esc(x[1])}${x[6]?'<span class="badge a">not comparable</span>':''}</td>`}<td class="n">${esc(x[2]||'')}</td><td class="n">${x[3]??''}</td><td class="n">${x[4]??''}</td><td class="n">${nf(x[5])}</td></tr>`),`<th>Date</th>${CX?'':'<th>Session</th>'}<th class="n">Time</th><th class="n">Avg HR</th><th class="n">Max HR</th><th class="n">kcal</th>`)}</div>`;
+};
+DRAW.cardio=()=>{if(!has('cardio'))return;const c=cs(),s=D.cardio.sessions.filter(x=>!CX||x[1]===CX);
+  timeChart('c_c',[{type:'line',label:'Max HR',data:pts(s,4),borderColor:c.red,backgroundColor:c.red,pointRadius:2.5,showLine:!!CX,tension:.25},
+    {type:'line',label:'Avg HR',data:pts(s,3),borderColor:c.teal,backgroundColor:c.teal,pointRadius:2.5,showLine:!!CX,tension:.25}]);
+  if(D.cardio.vo2.length)timeChart('c_v',[{type:'line',label:'VO2 max',data:pts(D.cardio.vo2,1),borderColor:c.blue,backgroundColor:c.blue,pointRadius:3,tension:.25}]);};
+
+VIEW.activity=()=>{
+  if(!has('activity'))return '';
+  const rows=D.activity.days.filter(x=>inR(x[0]));
+  const st=avg(rows.map(x=>x[1]||null)),rh=avg(rows.map(x=>x[2])),hv=avg(rows.map(x=>x[3])),sl=avg(rows.map(x=>x[4]||null));
+  return `<div class="card"><div class="kpis">
+      <div class="kpi"><div class="v">${nf(st)}</div><div class="l">Average steps</div></div>
+      <div class="kpi"><div class="v">${rh?Math.round(rh):'—'}<small> bpm</small></div><div class="l">Resting heart rate</div></div>
+      <div class="kpi"><div class="v">${hv?Math.round(hv):'—'}<small> ms</small></div><div class="l">HRV</div></div>
+      <div class="kpi"><div class="v">${sl?r1(sl/60):'—'}<small> h</small></div><div class="l">Average sleep</div></div></div></div>
+    <div class="card"><h2>Steps</h2><div class="chart"><canvas id="c_as"></canvas></div></div>
+    <div class="card"><h2>Resting heart rate</h2><div class="chart"><canvas id="c_ah"></canvas></div></div>
+    <div class="card"><h2>Sleep</h2><div class="chart"><canvas id="c_asl"></canvas></div></div>`;
+};
+DRAW.activity=()=>{if(!has('activity'))return;const c=cs(),d=D.activity.days;
+  timeChart('c_as',[{type:'bar',label:'Steps',data:pts(d,1).filter(p=>p.y>0),backgroundColor:'rgba(46,196,166,.55)',borderRadius:3}],{y:{beginAtZero:true}});
+  timeChart('c_ah',[{type:'line',label:'Resting HR',data:pts(d,2),borderColor:c.red,backgroundColor:c.red,pointRadius:1.5,tension:.3}]);
+  timeChart('c_asl',[{type:'bar',label:'Sleep (h)',data:pts(d,4,v=>r1(v/60)).filter(p=>p.y>0),backgroundColor:'rgba(106,168,255,.6)',borderRadius:3},
+    {type:'line',label:'Deep (h)',data:pts(d,5,v=>r1(v/60)).filter(p=>p.y>0),borderColor:c.amber,backgroundColor:c.amber,pointRadius:0,tension:.3}],{y:{beginAtZero:true}});};
+
+VIEW.glucose=()=>{
+  if(!has('glucose'))return '';
+  const rows=D.glucose.days.filter(x=>inR(x[0]));
+  return `<div class="card"><h2>Glucose <small>${rows.length} days with readings</small></h2><div class="chart tall"><canvas id="c_g"></canvas></div>
+    <div class="note">Daily average with the day's low and high, mmol/L, from a continuous glucose monitor.</div></div>
+    <div class="card"><h2>Days</h2>${tableMore('tg',rows.slice().reverse().map(x=>`<tr><td>${fmtD(x[0])}</td><td class="n">${x[1]}</td><td class="n">${x[2]}</td><td class="n">${x[3]}</td></tr>`),'<th>Date</th><th class="n">Average</th><th class="n">Low</th><th class="n">High</th>')}</div>`;
+};
+DRAW.glucose=()=>{if(!has('glucose'))return;const c=cs(),d=D.glucose.days;
+  timeChart('c_g',[{type:'line',label:'High',data:pts(d,3),borderColor:'rgba(239,107,107,.5)',pointRadius:0,fill:false},
+    {type:'line',label:'Average',data:pts(d,1),borderColor:c.teal,backgroundColor:c.teal,pointRadius:1.5,tension:.3},
+    {type:'line',label:'Low',data:pts(d,2),borderColor:'rgba(106,168,255,.5)',pointRadius:0}]);};
+
+VIEW.labs=()=>{
+  if(!has('labs'))return '';
+  const res=D.labs.results, dates=[...new Set(res.map(x=>x[0]))];
+  if(!dates.length)return `<div class="card"><div class="empty">No blood tests recorded.</div></div>`;
+  return dates.map(d=>{const rs=res.filter(x=>x[0]===d);
+    return `<div class="card"><h2>${fmtD(d)} <small>${rs.length} markers</small></h2>${tableMore('tl'+d,rs.map(x=>{
+      const v=x[3]!=null?x[3]:(x[4]||''), ref=x[8]||(x[6]!=null||x[7]!=null?(x[6]??'')+' to '+(x[7]??''):'');
+      const fl=x[9]?`<span class="badge ${/h/i.test(x[9])||/l/i.test(x[9])?'r':'a'}">${esc(x[9])}</span>`:'';
+      return `<tr><td>${esc(x[2])}${fl}<div style="font-size:11px;color:var(--ink3)">${esc(x[1]||'')}</div></td><td class="n">${esc(v)} ${esc(x[5]||'')}</td><td class="n" style="color:var(--ink3)">${esc(ref)}</td></tr>`;}),
+      '<th>Marker</th><th class="n">Result</th><th class="n">Range</th>',15)}</div>`;}).join('')+`<div class="note">Flags use each lab's own reference range.</div>`;
+};
+load();
+</script>
+</body>
+</html>

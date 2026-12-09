@@ -7442,6 +7442,52 @@ def fitness_state(_: None = Depends(auth)) -> dict:
     return fitness.pull()
 
 
+# ---------- fitness report links (owner, 9 Dec 2026) ----------
+# The REPORT route is public by design: the long random token IS the credential, one per viewer, switched off by the
+# owner. It is read-only and serves only the sections that link carries. Managing links is OWNER-ONLY.
+def _fit_owner(u: dict = Depends(current_user)) -> dict:
+    if u.get("role") != "owner":
+        raise HTTPException(status_code=403, detail="owner only")
+    return u
+
+
+@app.get("/api/report/{token}")
+def fitness_report(token: str, response: Response) -> dict:
+    from . import fitreport
+    r = fitreport.report(token)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    if r is None:
+        raise HTTPException(status_code=404, detail="this link is not active")
+    return r
+
+
+class FitShare(BaseModel):
+    label: str | None = None
+    sections: list[str] | None = None
+    revoked: bool | None = None
+
+
+@app.get("/api/fitness/shares")
+def fitness_shares(_: dict = Depends(_fit_owner)) -> dict:
+    from . import fitreport
+    return fitreport.listing()
+
+
+@app.post("/api/fitness/shares")
+def fitness_share_create(body: FitShare, _: dict = Depends(_fit_owner)) -> dict:
+    from . import fitreport
+    return fitreport.create(body.label or "Coach", body.sections)
+
+
+@app.post("/api/fitness/shares/{token}")
+def fitness_share_update(token: str, body: FitShare, _: dict = Depends(_fit_owner)) -> dict:
+    from . import fitreport
+    if body.revoked is not None:
+        fitreport.revoke(token, body.revoked)
+    return fitreport.update(token, body.label, body.sections)
+
+
 @app.post("/api/fitness/state")
 def fitness_sync(body: FitnessDoc, _: None = Depends(auth)) -> dict:
     """Whole-document upsert. Additive: rows the client omits are left alone, never deleted."""

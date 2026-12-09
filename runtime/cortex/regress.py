@@ -2962,6 +2962,13 @@ def _cases():
                   and "last.it.note?" in m and '"note": str(it.get("note") or "")[:300]' in fc)
          (open(_web + "/fitness/calisthenics.js", encoding="utf-8").read(),
           open(_web + "/../runtime/cortex/fitness_calisthenics.py", encoding="utf-8").read()))
+    case("a fitness report link is private, read-only and shows only its own sections; managing links is owner-only", "report links 9 Dec",
+         lambda: "if r is None:\n        raise HTTPException(status_code=404" in open(_web + "/../runtime/cortex/api.py", encoding="utf-8").read()
+         and "def _fit_owner(" in open(_web + "/../runtime/cortex/api.py", encoding="utf-8").read()
+         and "secs = [k for k in SECTIONS if k in set(link[\"sections\"] or [])]" in open(_web + "/../runtime/cortex/fitreport.py", encoding="utf-8").read()
+         and "\"labs\": (\"Blood tests\", False)" in open(_web + "/../runtime/cortex/fitreport.py", encoding="utf-8").read()
+         and "noindex, nofollow" in open(_web + "/report/index.html", encoding="utf-8").read()
+         and "location.hash" in open(_web + "/report/index.html", encoding="utf-8").read())
     case("copy-day goes forward (this day to the next), confirms first and keeps each time a day later", "copy forward 9 Dec",
          lambda: "const src=entriesFor(foodDay), next=shiftDay(foodDay,1);" in open(_web + "/fitness/food.js", encoding="utf-8").read()
          and "new Date(e.at).getTime()+864e5" in open(_web + "/fitness/food.js", encoding="utf-8").read()
