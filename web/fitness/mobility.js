@@ -684,7 +684,7 @@ window.mobRecord=async function(pid,tid,side){
     v.srcObject=stream;try{await v.play();}catch(e){}};
   const show=(main,sub,col)=>{big.innerHTML=`${main!==''?`<div style="font-size:min(30vw,32vh);font-weight:900;line-height:1;color:${col||'#fff'}">${main}</div>`:''}${sub?`<div style="font-size:20px;font-weight:800;margin-top:8px">${sub}</div>`:''}`;};
   const btn=(label,fn,primary)=>{const b=document.createElement('button');b.className='btn-sm';b.textContent=label;
-    b.style.cssText='font-size:15px;font-weight:800;padding:10px 16px;'+(primary?'background:var(--teal);color:#fff;border-color:var(--teal)':'');b.onclick=fn;return b;};
+    b.style.cssText='font-size:15px;font-weight:800;padding:10px 16px;'+(primary?'background:var(--teal);color:var(--on-teal);border-color:var(--teal)':'');b.onclick=fn;return b;};
   const sel=document.createElement('select');sel.style.cssText='font-size:14px;width:auto';
   [5,10,15,20,30].forEach(x=>{const o=document.createElement('option');o.value=x;o.textContent=x+' s to get ready';if(x===prep)o.selected=true;sel.appendChild(o);});
   sel.onchange=()=>{prep=+sel.value;try{localStorage.setItem('mobRecPrep20',prep);}catch(e){}};
@@ -771,7 +771,7 @@ window.mobPlay=async function(id,mime){
     ov.innerHTML=(mime.startsWith('video')?`<video src="${url}" controls playsinline autoplay style="max-width:100%;max-height:78vh;border-radius:10px"></video>`
       :`<img src="${url}" style="max-width:100%;max-height:78vh;border-radius:10px"/>`)
       +(rec&&rec.note?`<div style="color:#ccc;font-size:12px;margin-top:8px;text-align:center;max-width:520px">${esc(rec.note)}</div>`:'')
-      +`<div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;justify-content:center">${hasAngle(id)&&!(rec&&rec.source)?`${mime.startsWith('video')&&hasPose(id)?`<button class="btn-sm" id="mobAuto" style="background:var(--teal);color:#fff;border-color:var(--teal)">Auto-measure</button>`:''}<button class="btn-sm" id="mobMeasure"${mime.startsWith('video')&&hasPose(id)?'':' style="background:var(--teal);color:#fff;border-color:var(--teal)"'}>Measure ${mime.startsWith('video')?'this frame by hand':'angle'}</button>`:''}<button class="btn-sm" id="mobDel">Delete</button><button class="btn-sm" id="mobClose">Close</button></div>`
+      +`<div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;justify-content:center">${hasAngle(id)&&!(rec&&rec.source)?`${mime.startsWith('video')&&hasPose(id)?`<button class="btn-sm" id="mobAuto" style="background:var(--teal);color:var(--on-teal);border-color:var(--teal)">Auto-measure</button>`:''}<button class="btn-sm" id="mobMeasure"${mime.startsWith('video')&&hasPose(id)?'':' style="background:var(--teal);color:var(--on-teal);border-color:var(--teal)"'}>Measure ${mime.startsWith('video')?'this frame by hand':'angle'}</button>`:''}<button class="btn-sm" id="mobDel">Delete</button><button class="btn-sm" id="mobClose">Close</button></div>`
       +(mime.startsWith('video')&&hasAngle(id)?'<div id="mobAutoMsg" style="color:#aaa;font-size:11px;margin-top:8px;text-align:center;max-width:520px">'+(hasPose(id)?'Auto-measure finds your end range and reads the angle. Or pause on your best position and measure by hand.':'Pause on your best position, then tap Measure.')+'</div>':'');
     ov.querySelector('#mobClose').onclick=()=>{URL.revokeObjectURL(url);ov.remove();};
     const mBtn=ov.querySelector('#mobMeasure');
@@ -1069,7 +1069,7 @@ window.mobMeasureBoth=function(src,id,ov,auto){
   new MutationObserver((m,o)=>{if(!document.body.contains(ov)){loupe.remove();o.disconnect();}}).observe(document.body,{childList:true});
   const bar=document.createElement('div');bar.style.cssText='display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center';
   const prov={checked:false};   // no provisional results (owner 15 Nov 2026)
-  const save=document.createElement('button');save.className='btn-sm';save.textContent='Save both';save.style.cssText='background:var(--teal);color:#fff;border-color:var(--teal);font-weight:800';
+  const save=document.createElement('button');save.className='btn-sm';save.textContent='Save both';save.style.cssText='background:var(--teal);color:var(--on-teal);border-color:var(--teal);font-weight:800';
   const close=document.createElement('button');close.className='btn-sm';close.textContent='Cancel';close.onclick=()=>ov.remove();
   ov.innerHTML='';ov.onclick=null;bar.append(save,close);ov.append(tip,cv,out,bar);draw();
   save.onclick=async()=>{save.disabled=true;save.textContent='Saving...';
@@ -1111,7 +1111,7 @@ window.mobMeasure=function(src,id,ov,auto){
     if(src.tagName==='VIDEO'&&Math.abs(src.currentTime-r.t)>0.05){await seekTo(src,r.t);frame.getContext('2d').drawImage(src,0,0,W,H);}
     frameS=r.t;pts.length=0;r.pts.forEach(q=>pts.push({x:q.x,y:q.y}));moved=false;return true;};
   const prov={checked:false};   // no provisional results (owner 15 Nov 2026)
-  const save=document.createElement('button');save.className='btn-sm';save.textContent='Save angle';save.style.cssText='background:var(--teal);color:#fff;border-color:var(--teal)';
+  const save=document.createElement('button');save.className='btn-sm';save.textContent='Save angle';save.style.cssText='background:var(--teal);color:var(--on-teal);border-color:var(--teal)';
   const reset=document.createElement('button');reset.className='btn-sm';reset.textContent='Start again';
   const close=document.createElement('button');close.className='btn-sm';close.textContent='Cancel';close.onclick=()=>ov.remove();
   const setTip=()=>{if(auto&&auto.res[side.value]){const rr=auto.res[side.value];tip.textContent=(rr.short?'The model only saw your arm steadily for part of the hold, so this is read from that stretch. Check the dots carefully. ':'')+'Held '+rr.held[0]+' to '+rr.held[1]+' s (median of the hold '+Math.round(rr.med)+'°); shown at '+frameS+' s. Check the dots sit on your '+sp.points.join(', ').toLowerCase()+'; drag any that are off, then save.';return;}
@@ -1182,7 +1182,7 @@ window.mobMeasure=function(src,id,ov,auto){
   if(autoSides.length>1){
     const both=document.createElement('button');both.className='btn-sm';
     both.textContent='Save both ('+autoSides.map(x=>SIDE[x]+' '+Math.round(auto.res[x].med!=null?auto.res[x].med:auto.res[x].a)+'\u00b0').join(', ')+')';
-    both.style.cssText='background:var(--teal);color:#fff;border-color:var(--teal);font-weight:800';
+    both.style.cssText='background:var(--teal);color:var(--on-teal);border-color:var(--teal);font-weight:800';
     both.onclick=async()=>{both.disabled=true;const done=[];
       try{for(const x of autoSides){side.value=x;await loadAuto();setTip();draw();done.push(SIDE[x]+' '+Math.round(await saveOne(true))+'\u00b0');}
         ov.remove();await load();renderMobility();toast('Saved '+done.join(', '));}

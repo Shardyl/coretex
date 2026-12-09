@@ -2962,6 +2962,10 @@ def _cases():
                   and "last.it.note?" in m and '"note": str(it.get("note") or "")[:300]' in fc)
          (open(_web + "/fitness/calisthenics.js", encoding="utf-8").read(),
           open(_web + "/../runtime/cortex/fitness_calisthenics.py", encoding="utf-8").read()))
+    case("the fitness app is always dark (report look) and green/amber/red stay the target signal", "dark app 9 Dec",
+         lambda: "--bg:#0b1416;" in open(_web + "/fitness/index.html", encoding="utf-8").read()
+         and "@media(prefers-color-scheme:dark){:root{" not in open(_web + "/fitness/index.html", encoding="utf-8").read()
+         and "const RAG={g:'var(--teal)',a:'var(--amber)',r:'var(--red)'};" in open(_web + "/fitness/food.js", encoding="utf-8").read())
     case("a fitness report link is private, read-only and shows only its own sections; managing links is owner-only", "report links 9 Dec",
          lambda: "if r is None:\n        raise HTTPException(status_code=404" in open(_web + "/../runtime/cortex/api.py", encoding="utf-8").read()
          and "def _fit_owner(" in open(_web + "/../runtime/cortex/api.py", encoding="utf-8").read()

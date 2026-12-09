@@ -203,7 +203,7 @@ const css=`
 .fd-actions{display:flex;gap:8px;margin-top:10px}
 .fd-actions-top{margin:8px 0 10px}
 .fd-act{flex:1;min-height:46px;border-radius:var(--radius);font-size:14px;font-weight:800;cursor:pointer;background:var(--surface);color:var(--ink);border:0.5px solid var(--border2)}
-.fd-act.main{background:var(--teal);color:#fff;border:none}
+.fd-act.main{background:var(--teal);color:var(--on-teal);border:none}
 .fd-act.danger{background:none;color:var(--red);border:1px solid var(--red)}
 .fd-entry.sel{background:var(--teal);background:color-mix(in srgb,var(--teal) 22%,transparent);border-radius:8px;outline:1.5px solid var(--teal)}
 @keyframes fdFlash{0%,100%{background:transparent}30%{background:color-mix(in srgb,var(--amber) 35%,transparent)}}
@@ -223,7 +223,7 @@ const css=`
 .fd-item .n{font-size:13px;font-weight:700}
 .fd-item .m{font-size:11px;color:var(--ink3);margin-top:2px}
 .fd-input{width:100%;font-size:16px;padding:10px 12px;border:0.5px solid var(--border2);border-radius:var(--radius);background:var(--surface);color:var(--ink)}
-.fd-btn{width:100%;background:var(--teal);color:#fff;border:none;border-radius:var(--radius);padding:12px;font-size:14px;font-weight:800;cursor:pointer;margin-top:10px}
+.fd-btn{width:100%;background:var(--teal);color:var(--on-teal);border:none;border-radius:var(--radius);padding:12px;font-size:14px;font-weight:800;cursor:pointer;margin-top:10px}
 .fd-btn.ghost{background:none;color:var(--red);border:0.5px solid var(--border2)}
 .fd-btn.sec{background:var(--surface);color:var(--ink);border:0.5px solid var(--border2)}
 .fd-video{width:100%;border-radius:var(--radius);background:#000;aspect-ratio:4/3;object-fit:cover}
