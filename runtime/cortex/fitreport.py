@@ -170,10 +170,24 @@ def _cardio() -> dict:
 
 
 def _activity() -> dict:
-    rows = db.query("select day, steps, resting_hr, hrv_ms, sleep_min, sleep_deep_min, sleep_rem_min "
-                    "from fitness.health_daily where day <= current_date order by day")
-    return {"days": [[r["day"].isoformat(), r["steps"], _num(r["resting_hr"]), _num(r["hrv_ms"]),
-                      _num(r["sleep_min"]), _num(r["sleep_deep_min"]), _num(r["sleep_rem_min"])] for r in rows]}
+    # Sleep follows the app (food.js sleepFor): the Eight Sleep night first, the watch only when there is none, and a
+    # sleep under 3 hours is a nap, never an average. The watch's own sleep_min sums several sessions on some days
+    # (up to 32 h in Nov 2026), which made the first report read 13.6 h average sleep.
+    rows = db.query("select h.day, h.steps, h.resting_hr, h.hrv_ms, h.sleep_min, h.sleep_deep_min, h.sleep_rem_min, "
+                    "e.duration_s, e.deep_s, e.rem_s from fitness.health_daily h left join fitness.sleep_8 e "
+                    "on e.day = h.day where h.day <= current_date order by h.day")
+    out = []
+    for r in rows:
+        if r["duration_s"]:
+            mn, deep, rem = float(r["duration_s"]) / 60, _num(r["deep_s"]), _num(r["rem_s"])
+            deep, rem = (deep / 60 if deep else None), (rem / 60 if rem else None)
+        else:
+            mn, deep, rem = _num(r["sleep_min"]), _num(r["sleep_deep_min"]), _num(r["sleep_rem_min"])
+        if mn is not None and (mn < 180 or mn > 16 * 60):
+            mn = deep = rem = None
+        out.append([r["day"].isoformat(), r["steps"], _num(r["resting_hr"]), _num(r["hrv_ms"]),
+                    round(mn) if mn else None, round(deep) if deep else None, round(rem) if rem else None])
+    return {"days": out}
 
 
 def _glucose() -> dict:
