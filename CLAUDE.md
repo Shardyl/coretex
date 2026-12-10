@@ -5261,3 +5261,16 @@ Every Hume reading is still stored in `fitness.health_weights`, but the app feed
 report's body-composition section (`fitreport._bodycomp`) use only the FIRST reading before 12:00 Dubai each day:
 that is the one he takes with the hand-held body-fat electrodes. Hand-logged morning weights still win per day.
 Regress case "hume morning 10 Dec".
+
+## Fitness v228: Hume body fat trend, goal weigh-ins, DEXA in labs (owner, 10 Dec 2026)
+- Body fat shown (mission strip NOW + a Weight-tab card) = 7-day average of MORNING Hume readings (`humeFat` in
+  food.js), with vs-last-week and latest. Display only: calories/BMR stay on the DEXA lean mass (`mission.leanKg`).
+  No Hume readings -> falls back to lean/7-day weight.
+- GOAL WEIGH-INS: `fitness.weight_milestones` (uid, day, kg, label, notes, deleted), served as `health.milestones`,
+  written by `POST /api/fitness/milestones` (soft delete via `deleted`). A star on the app and report weight charts,
+  listed under them. NEVER in `fitness.bodyweight`, so no average, pace or bodyweight-lift score reads it. Born of his
+  plan to weigh in dehydrated after sauna + workout to see 79 kg (first time in ~20 years), then return to normal
+  averages and aim for 76 kg.
+- The 6 Apr 2026 DEXA is in `fitness.lab_results` (panel "DEXA scan": 16.3%, lean 69.6 kg, hip T -1.3, trochanter
+  T -1.4), from his health notes; the report PDF itself is not on the box.
+Regress case "goal weigh-in 10 Dec".

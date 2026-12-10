@@ -867,6 +867,16 @@ window.foodEightConnect=async function(){
 // The goal numbers are the owner's (foodTargets.mission, synced). Everything shown is computed from his own
 // logs: 7-day average weight, a straight-line pace from start to goal, logging streaks, real deficits.
 function missionDays(a,b){return Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/86400000);}
+// Body fat from the Hume (owner, 10 Dec 2026): the 7-day average of MORNING readings (the server serves only the
+// first reading before noon). A trend line, not the truth: it reads high when dehydrated. Calorie maths stays on
+// the DEXA lean mass (mission.leanKg); this is display only.
+function humeFat(to,days){
+  to=to||localDay(new Date());days=days||7;const from=shiftDay(to,-(days-1));
+  const v=(healthData.weights||[]).filter(w=>w.bodyFatPct!=null&&w.date>=from&&w.date<=to).map(w=>+w.bodyFatPct);
+  return v.length?{avg:v.reduce((a,b)=>a+b,0)/v.length,n:v.length}:null;
+}
+function humeLatest(){return (healthData.weights||[]).filter(w=>w.bodyFatPct!=null).sort((a,b)=>a.date<b.date?-1:1).pop()||null;}
+function weightMilestones(){return (healthData.milestones||[]).slice().sort((a,b)=>a.date<b.date?-1:1);}
 function missionStats(){
   const m=foodTargets.mission;if(!m||!m.goalKg||!m.startKg||!m.goalDate||!m.startDate)return null;
   const today=localDay(new Date()), all=weighIns().filter(w=>w.date>=m.startDate);
@@ -876,7 +886,7 @@ function missionStats(){
   const pct=lost!=null&&total>0?Math.max(0,Math.min(100,lost/total*100)):0;
   const paceKg=m.startKg-total*Math.min(1,Math.max(0,(day-1)/span));          // where the straight line says today
   const vsPace=cur!=null?paceKg-cur:null;                                      // + = ahead
-  const fat=m.leanKg&&cur?(1-m.leanKg/cur)*100:null;
+  const hf=humeFat(), fat=hf?hf.avg:(m.leanKg&&cur?(1-m.leanKg/cur)*100:null);
   const low=all.length?Math.min(...all.map(w=>w.kg)):null;
   const todayW=all.find(w=>w.date===today);
   let streak=0;for(let d=today;;d=shiftDay(d,-1)){if(d<m.startDate)break;if(entriesFor(d).length)streak++;else if(d!==today)break;}
@@ -987,7 +997,7 @@ window.foodEditMission=function(){
     ${f('msGk','Goal weight (kg)',m.goalKg)}${f('msGf','Goal body fat (%)',m.goalFat)}${f('msGd','Goal date',m.goalDate,'date')}
     ${f('msMk','Milestone weight (kg)',m.milestoneKg)}${f('msMf','Milestone body fat (%)',m.milestoneFat)}
     ${f('msSk','Start weight (kg)',m.startKg)}${f('msSd','Start date',m.startDate,'date')}${f('msLk','Lean mass from DEXA (kg)',m.leanKg)}
-    <div class="fd-note">Body fat is estimated as 1 minus lean mass over your 7-day average weight, so it holds only while lean mass holds. The amber marker is where a straight line from start to goal says you should be today.</div>`,
+    <div class="fd-note">Body fat shown is the 7-day average of your morning Hume readings (a trend: it reads high when you are dehydrated). With no Hume readings it falls back to 1 minus lean mass over your 7-day average weight. Calories always use the DEXA lean mass. The amber marker is where a straight line from start to goal says you should be today.</div>`,
   function(){
     const v=id=>{const x=document.getElementById(id).value;return x===''?null:x;};
     foodTargets.mission={goalKg:+v('msGk')||null,goalFat:+v('msGf')||null,goalDate:v('msGd'),milestoneKg:+v('msMk')||null,
@@ -1682,6 +1692,31 @@ window.foodDelWeight=function(d){
   bodyweightLog.splice(i,1);saveBodyweight();renderWeight();try{renderMission();}catch(e){}
 };
 window.foodWtRange=function(n){wtRange=n;renderWeight();};
+// Goal weigh-ins (owner, 10 Dec 2026): saved straight to Cortex, a star on the chart, never in an average.
+async function saveMilestone(body){
+  const list=await syncApi('/api/fitness/milestones',{method:'POST',body:JSON.stringify(body)});
+  healthData.milestones=list||[];try{saveHealth();}catch(e){}renderWeight();
+}
+window.foodAddMilestone=function(){
+  const t=localDay(new Date());
+  openModal('Goal weigh-in',`
+    <div class="form-group"><label class="form-label">Weight (kg)</label><input type="number" step="0.1" inputmode="decimal" id="msWkg"/></div>
+    <div class="form-group"><label class="form-label">Date</label><input type="date" id="msWd" value="${t}" max="${t}"/></div>
+    <div class="form-group"><label class="form-label">What it was</label><input type="text" id="msWl" placeholder="e.g. 79 kg, first time in 20 years"/></div>
+    <div class="form-group"><label class="form-label">Notes</label><input type="text" id="msWn" placeholder="e.g. after sauna and workout"/></div>
+    <div class="fd-note">Marked with a star on the weight chart. It is not a weigh-in: it never touches your 7-day average or the mission pace.</div>`,
+  async function(){
+    const kg=+String(document.getElementById('msWkg').value).replace(',','.');
+    if(!(kg>30&&kg<250)){toast('Enter the weight in kg');return;}
+    try{await saveMilestone({date:document.getElementById('msWd').value||t,kg:Math.round(kg*10)/10,
+      label:document.getElementById('msWl').value,notes:document.getElementById('msWn').value});closeModal();toast('Goal weigh-in marked');}
+    catch(e){toast('Could not save: check your connection');}
+  });
+};
+window.foodDelMilestone=async function(id){
+  const x=weightMilestones().find(m=>m.id===id);if(!x||!confirm('Remove the goal weigh-in of '+x.kg+' kg on '+fmtDate(x.date)+'?'))return;
+  try{await saveMilestone({id:x.id,date:x.date,kg:x.kg,label:x.label,notes:x.notes,deleted:true});toast('Removed');}catch(e){toast('Could not remove: check your connection');}
+};
 // ---------- reminders: tab badges + Fitness-branded push (owner, 10 Oct 2026) ----------
 // Today badge = weigh-in + creatine still to do today; Weight badge = waist + progress photo when a week has passed.
 // Pushes come from cortex/fitness_remind.py at 05:30 (and 19:00 for creatine) to THIS app's subscription only.
@@ -1890,6 +1925,19 @@ function renderWeight(){
       <div class="fd-cell"><div class="v">${chip(diff(a7,p7))}</div><div class="l">vs last week</div></div>
       <div class="fd-cell"><div class="v">${chip(diff(a7,a30))}</div><div class="l">vs 30 days ago</div></div>
     </div><div class="fd-note" style="margin:8px 0 0">Daily weight swings with water and food, so judge progress by the 7-day average.</div>${projectWeek()}</div>
+    ${(()=>{const h=humeFat(), p=humeFat(shiftDay(today,-7)), lt=humeLatest();if(!h&&!lt)return '';
+      const d=h&&p?Math.round((h.avg-p.avg)*10)/10:null;
+      return `<div class="card"><div class="fd-row" style="margin-top:0">
+        <div class="fd-cell"><div class="v">${h?r1(h.avg)+'%':'—'}</div><div class="l">Body fat, 7-day avg</div></div>
+        <div class="fd-cell"><div class="v">${d==null?'—':`<span style="color:${d<0?RAG.g:d<=0.3?RAG.a:RAG.r};font-weight:800">${d>0?'+':''}${d}%</span>`}</div><div class="l">vs last week</div></div>
+        <div class="fd-cell"><div class="v">${lt?r1(lt.bodyFatPct)+'%':'—'}</div><div class="l">${lt?'Latest, '+fmtDate(lt.date):'Latest'}</div></div>
+      </div><div class="fd-note" style="margin:8px 0 0">Hume, morning readings only. Use it as a trend: it reads higher when you are dehydrated. Your DEXA (6 Apr 2026) read 16.3%.</div></div>`;})()}
+    <div class="card" style="padding:8px 12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="fd-sub" style="margin:0">Goal weigh-ins</div>
+        <button class="btn-sm" onclick="foodAddMilestone()">+ Mark one</button></div>
+      ${weightMilestones().slice().reverse().map(x=>`<div class="fd-entry"><div><div class="n" style="color:var(--amber)">${x.kg} kg${x.label?' &middot; '+esc(x.label):''}</div><div class="q">${fmtDateFull(x.date)}${x.notes?' &middot; '+esc(x.notes):''} &middot; not in any average</div></div>
+        <button class="hist-del" onclick="foodDelMilestone('${x.id}')">&times;</button></div>`).join('')||'<div class="fd-note" style="margin:6px 0 2px">A one-off weigh-in worth remembering (say after a sauna). It gets a star on the chart and stays out of every average.</div>'}
+    </div>
     <div class="card" id="fdPhotoCard"><div class="fd-sub">Progress photos</div><div class="fd-note" style="margin:4px 0 0">Loading&hellip;</div></div>
     ${waistCard()}`;
   try{photoCard();}catch(e){}
@@ -1906,7 +1954,8 @@ function renderWeight(){
   const tickFmt=n=>dd(n).toLocaleDateString('en-GB',span<=120?{day:'numeric',month:'short',timeZone:'UTC'}:span<=800?{month:'short',year:'2-digit',timeZone:'UTC'}:{year:'numeric',timeZone:'UTC'});
   wtChart=new Chart(document.getElementById('fdWtChart'),{type:'line',data:{datasets:[
     {label:'Weigh-in',data:pts.map(w=>({x:dn(w.date),y:w.kg})),borderColor:txc,backgroundColor:txc,pointRadius:pts.length>120?1:2.5,borderWidth:1,showLine:false},
-    {label:'7-day average',data:pts.map((w,k)=>({x:dn(w.date),y:roll[k]})),borderColor:teal,backgroundColor:teal,pointRadius:0,borderWidth:2.5,tension:0.3,spanGaps:true}
+    {label:'7-day average',data:pts.map((w,k)=>({x:dn(w.date),y:roll[k]})),borderColor:teal,backgroundColor:teal,pointRadius:0,borderWidth:2.5,tension:0.3,spanGaps:true},
+    ...(weightMilestones().filter(x=>x.date>=from).length?[{label:'Goal weigh-in',data:weightMilestones().filter(x=>x.date>=from).map(x=>({x:dn(x.date),y:x.kg})),borderColor:cs.getPropertyValue('--amber').trim()||'#f0b44c',backgroundColor:cs.getPropertyValue('--amber').trim()||'#f0b44c',pointStyle:'star',pointRadius:10,pointHoverRadius:12,borderWidth:2,showLine:false}]:[])
   ]},options:{responsive:true,maintainAspectRatio:false,parsing:true,plugins:{legend:{labels:{color:txc,boxWidth:10,font:{size:11}}},
       tooltip:{callbacks:{title:it=>it.length?dd(it[0].parsed.x).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):''}}},
     scales:{x:{type:'linear',min:xMin,max:xMax,ticks:{color:txc,font:{size:9},maxRotation:0,autoSkip:true,maxTicksLimit:6,callback:v=>tickFmt(v)},grid:{display:false}},y:{ticks:{color:txc,font:{size:10}},grid:{color:gc}}}}});

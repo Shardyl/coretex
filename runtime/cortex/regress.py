@@ -3003,6 +3003,12 @@ def _cases():
                   and "last.it.note?" in m and '"note": str(it.get("note") or "")[:300]' in fc)
          (open(_web + "/fitness/calisthenics.js", encoding="utf-8").read(),
           open(_web + "/../runtime/cortex/fitness_calisthenics.py", encoding="utf-8").read()))
+    case("a goal weigh-in is a star on the chart and never a weigh-in; body fat shown is the Hume 7-day morning average, calories stay on DEXA lean", "goal weigh-in 10 Dec",
+         lambda: "create table if not exists fitness.weight_milestones" in open(_web + "/../runtime/cortex/fitness.py", encoding="utf-8").read()
+         and "weight_milestones" not in open(_web + "/../runtime/cortex/fitness.py", encoding="utf-8").read().split("def _bw_log")[1].split("\n\n")[0]
+         and "const hf=humeFat(), fat=hf?hf.avg:" in open(_web + "/fitness/food.js", encoding="utf-8").read()
+         and "pointStyle:'star'" in open(_web + "/fitness/food.js", encoding="utf-8").read()
+         and "pointStyle:'star'" in open(_web + "/report/index.html", encoding="utf-8").read())
     case("only the morning Hume weigh-in is shown (first before noon, Dubai); every reading stays stored", "hume morning 10 Dec",
          lambda: "extract(hour from at at time zone 'Asia/Dubai') < 12" in open(_web + "/../runtime/cortex/fitness.py", encoding="utf-8").read()
          and "extract(hour from at at time zone 'Asia/Dubai') < 12" in open(_web + "/../runtime/cortex/fitreport.py", encoding="utf-8").read())

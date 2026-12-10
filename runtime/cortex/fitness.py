@@ -386,6 +386,37 @@ def _hr_analyse(pts: list) -> dict:
             "zoneFloors": {str(z): lo for z, lo in HR_ZONES}, "efforts": efforts}
 
 
+# ---------- weight milestones (owner, 10 Dec 2026) ----------
+# A one-off weigh-in that MEANS something (79 kg after a sauna and a workout, the first time in 20 years). It is a
+# marker on the chart, never a weigh-in: it is not in fitness.bodyweight, so no average, pace or PR ever reads it.
+def _ms_ensure() -> None:
+    db.execute("create table if not exists fitness.weight_milestones (uid text primary key, day date not null, "
+               "kg numeric not null, label text, notes text, deleted boolean not null default false, "
+               "created_at timestamptz not null default now())")
+
+
+def milestones() -> list[dict]:
+    _ms_ensure()
+    return [{"id": r["uid"], "date": r["day"].isoformat(), "kg": float(r["kg"]), "label": r["label"],
+             "notes": r["notes"]}
+            for r in db.query("select * from fitness.weight_milestones where not deleted order by day")]
+
+
+def milestone_save(uid: str | None, day: str, kg: float, label: str | None, notes: str | None,
+                   deleted: bool = False) -> list[dict]:
+    _ms_ensure()
+    d = _day(day)
+    if not d or not (30 < float(kg) < 250):
+        raise ValueError("a date and a weight in kg are needed")
+    import secrets
+    uid = uid or "ms_" + secrets.token_hex(5)
+    db.execute("insert into fitness.weight_milestones (uid, day, kg, label, notes, deleted) values (%s,%s,%s,%s,%s,%s) "
+               "on conflict (uid) do update set day=excluded.day, kg=excluded.kg, label=excluded.label, "
+               "notes=excluded.notes, deleted=excluded.deleted",
+               (uid, d, round(float(kg), 1), (label or "").strip() or None, (notes or "").strip() or None, bool(deleted)))
+    return milestones()
+
+
 def health_pull(days: int = 400) -> dict:
     """What the app shows: daily totals, watch sessions and weigh-ins for the last `days` days."""
     d = [{"date": r["day"].isoformat(), "steps": r["steps"], "totalKcal": _num(r["total_kcal"]),
@@ -428,7 +459,7 @@ def health_pull(days: int = 400) -> dict:
                            "and extract(hour from at at time zone 'Asia/Dubai') < 12 "
                            "order by (at at time zone 'Asia/Dubai')::date, at) m order by at", (days,))]
     last = db.one("select max(updated_at) as t from fitness.health_daily")
-    return {"days": d, "sessions": s, "weights": w, "eightSleep": e8,
+    return {"days": d, "sessions": s, "weights": w, "eightSleep": e8, "milestones": milestones(),
             "lastSync": last["t"].isoformat() if last and last.get("t") else None}
 
 

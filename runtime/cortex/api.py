@@ -7606,6 +7606,25 @@ def fitness_photo_add(body: ProgressPhoto, _: None = Depends(auth)) -> dict:
         raise HTTPException(status_code=400, detail=str(e))
 
 
+class WeightMilestone(BaseModel):
+    id: str | None = None
+    date: str
+    kg: float
+    label: str | None = None
+    notes: str | None = None
+    deleted: bool = False
+
+
+@app.post("/api/fitness/milestones")
+def fitness_milestone(body: WeightMilestone, _: None = Depends(auth)) -> list:
+    """A goal weigh-in marked on the chart and kept out of every average (owner, 10 Dec 2026)."""
+    from . import fitness
+    try:
+        return fitness.milestone_save(body.id, body.date, body.kg, body.label, body.notes, body.deleted)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @app.get("/api/fitness/photos")
 def fitness_photo_list(_: None = Depends(auth)) -> list:
     from . import fitness_photos

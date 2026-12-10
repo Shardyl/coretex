@@ -9,7 +9,7 @@ from __future__ import annotations
 import secrets
 from datetime import date
 
-from . import db
+from . import db, fitness
 from .fitness import _num, lift_kg, volume_load
 
 # key -> (label, on by default). Order is the report's tab order.
@@ -109,7 +109,8 @@ def _weight() -> dict:
     return {"log": [[r["day"].isoformat(), float(r["kg"])] for r in
                     db.query("select day, kg from fitness.bodyweight order by day")],
             "goal": {k: m.get(k) for k in ("startDate", "startKg", "goalKg", "goalDate", "milestoneKg",
-                                           "milestoneFat", "goalFat", "leanKg")}}
+                                           "milestoneFat", "goalFat", "leanKg")},
+            "milestones": [[x["date"], x["kg"], x["label"]] for x in fitness.milestones()]}
 
 
 def _bodycomp() -> dict:

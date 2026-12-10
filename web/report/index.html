@@ -203,6 +203,8 @@ function weightChart(id){
     {type:'line',label:'7-day average',data:log.map((x,i)=>({x:dn(x[0]),y:r[i],d:x[0]})).filter(p=>inR(p.d)),borderColor:c.teal,backgroundColor:c.teal,pointRadius:0,borderWidth:2.5,tension:.3}];
   const g=D.weight.goal||{};
   if(g.goalKg)ds.push({type:'line',label:'Goal',data:[{x:dn(FROM),y:g.goalKg},{x:dn(TO),y:g.goalKg}],borderColor:c.amber,borderDash:[5,5],pointRadius:0,borderWidth:1.5});
+  const ms=(D.weight.milestones||[]).filter(x=>inR(x[0]));
+  if(ms.length)ds.push({type:'scatter',label:'Goal weigh-in',data:ms.map(x=>({x:dn(x[0]),y:x[1]})),borderColor:c.amber,backgroundColor:c.amber,pointStyle:'star',pointRadius:10,borderWidth:2});
   timeChart(id,ds);
 }
 VIEW.weight=()=>{
@@ -210,7 +212,8 @@ VIEW.weight=()=>{
   const log=D.weight.log,r=roll7(log),rows=log.map((x,i)=>[x,r[i]]).filter(([x])=>inR(x[0])).reverse();
   const v=rows.map(([x])=>x[1]);
   return `<div class="card"><h2>Weight <small>${rows.length} weigh-ins</small></h2><div class="chart tall"><canvas id="c_w"></canvas></div>
-    <div class="note">Daily weight moves with water and food. The 7-day average is the number to judge.</div></div>
+    <div class="note">Daily weight moves with water and food. The 7-day average is the number to judge.</div>
+    ${(D.weight.milestones||[]).length?`<div class="note" style="margin-top:6px">${D.weight.milestones.map(x=>`<b style="color:var(--amber)">${x[1]} kg</b> on ${fmtD(x[0])}${x[2]?': '+x[2]:''}`).join('<br>')}<br>Goal weigh-ins are one-offs (a star on the chart) and are not in any average.</div>`:''}</div>
     <div class="card"><div class="kpis">
       <div class="kpi"><div class="v">${v.length?Math.min(...v):'—'}<small> kg</small></div><div class="l">Lowest</div></div>
       <div class="kpi"><div class="v">${v.length?Math.max(...v):'—'}<small> kg</small></div><div class="l">Highest</div></div>
