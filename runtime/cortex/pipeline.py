@@ -356,6 +356,14 @@ def record_send(task: dict, env: dict, company: dict, *, manual: bool = False,
         crm.touch_followups(int(did), not_before=(max(dues) + timedelta(days=1)) if dues else None)
     except Exception:  # noqa: BLE001
         pass
+    try:   # FIRST DELIVERY (owner, 10 Dec 2026): our own words carry a WeTransfer link -> the final-payment clock
+        _ours = gmail.new_part(body or "")
+        if crm._FIRST_DELIVERY_LINK.search(_ours):
+            if crm.arm_final_payment(int(did), f"{who} from {frm or 'company mailbox'} to {to} with a WeTransfer "
+                                               f"link ({subj or 'no subject'})"):
+                print(f"[final-payment] deal {did} armed on first delivery", flush=True)
+    except Exception as _fe:  # noqa: BLE001
+        print(f"[final-payment] {did}: {type(_fe).__name__}: {_fe}", flush=True)
 
 
 _STOP = {"the", "a", "an", "to", "and", "of", "for", "with", "on", "in", "our", "their", "we", "will", "you", "your", "them"}

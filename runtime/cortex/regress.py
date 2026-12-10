@@ -1583,6 +1583,47 @@ def _cases():
          "owner 7 Dec: card 2145 (DTC) showed the Slides link beside the attached deck but the email body had none: "
          "'I would have thought that the link would be in the body of the email'",
          _slides_in_body)
+    def _first_delivery_payment():
+        from . import crm as _crm, engine as _en, gate as _gate, pipeline as _pl
+        rx = _crm._FIRST_DELIVERY_LINK
+        links = (rx.search("Here are the files: https://we.tl/t-AbC123") and
+                 rx.search("Download: https://wetransfer.com/downloads/abc/def") and
+                 not rx.search("https://transfer.com/x") and not rx.search("we will transfer the files"))
+        cad = _crm.FINAL_PAYMENT_CADENCE
+        pts = _crm.cadence_points(cad)
+        base = datetime(2026, 12, 10, 9, 0, tzinfo=timezone.utc)     # a Thursday
+        third = _crm._schedule_point(cad, 1, base=base)
+        rhythm = (pts[0]["action"] == "final_notice" and pts[1]["action"] == "final_payment"
+                  and _crm._schedule_point(cad, 0, base=base) == base and third.weekday() == 1)   # Thu + 3 wd = Tue
+        gated = (_gate.purpose({"followup": "final_notice"}) is None
+                 and _gate.purpose({"followup": "final_payment"}) == "final_payment")
+        wired = ("arm_final_payment(" in inspect.getsource(_pl.record_send)
+                 and "gmail.new_part(" in inspect.getsource(_pl.record_send)
+                 and "FIRST DELIVERY PAYMENT" in inspect.getsource(_crm.arm_final_payment)
+                 and "_spawn_final_payment_card(" in inspect.getsource(_en._spawn_followup_card)
+                 and "final_payment_active(" in inspect.getsource(_en._proforma_sent))
+        rule = db.one("select 1 from skills s join companies c on c.id=s.company_id, jsonb_array_elements_text(s.rules) r "
+                      "where c.slug='sensa' and s.skill_key='finance-chasing' and r like 'FIRST DELIVERY PAYMENT%%'")
+        return bool(links and rhythm and gated and wired and rule)
+    case("a first delivery (a WeTransfer link in our email) starts the final-payment notice and 3-working-day reminders",
+         "owner 10 Dec: 'whenever Cortex sees an email go out, usually with a WeTransfer link on first delivery ... "
+         "draft an email from [Ayresh] ... we require final payment on approval before releasing any unwatermarked "
+         "files ... followed up every 3 or 4 days'",
+         _first_delivery_payment)
+    def _no_out_line_from_us():
+        from . import engine as _en
+        d = ("Hello Vikas,\n\nI wanted to check back in after sharing the pricing.\n\nBest regards,\nRashad\n\n"
+             "If you're sure you'll never need support with production in the future, just reply \"out\" and I "
+             "won't message you again.")
+        out = _en._strip_campaign_optout(d)
+        keep = "Hello,\n\nIs it out yet? We are working on it.\n\nBest regards,"
+        src = inspect.getsource(_en._ensure_clean_email)
+        return ("out\"" not in out and out.endswith("Rashad") and "check back in" in out
+                and _en._strip_campaign_optout(keep) == keep and "_strip_campaign_optout(draft)" in src)
+    case("an email sent from our own address never carries the campaign 'reply out' line",
+         "owner 10 Dec: card 2212, an engaged follow-up from rashad@ to Vikas, ended 'just reply \"out\" and I won't "
+         "message you again': the out option is only for Instantly campaign emails",
+         _no_out_line_from_us)
     def _optout_silent():
         from . import instantly as _ins
         src = open(os.path.join(os.path.dirname(__file__), "instantly.py"), encoding="utf-8").read()

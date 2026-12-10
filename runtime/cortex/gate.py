@@ -18,12 +18,13 @@ from datetime import datetime, timedelta, timezone
 
 from . import db, stages
 
-AUTO_FOLLOWUPS = ("chase", "checkin", "followup", "revive", "nurture", "post-meeting")
+AUTO_FOLLOWUPS = ("chase", "checkin", "followup", "revive", "nurture", "post-meeting", "final_payment")
 CHASE_TYPES = ("chase", "checkin", "followup", "revive", "lead_chase")
 
 # how long after OUR last email to this person an unprompted one may follow, by purpose
 QUIET_DAYS = {"chase": 3, "checkin": 3, "followup": 3, "lead_chase": 3, "reminder": 2, "commitment": 2,
-              "revive": 14, "nurture": 14, "post-meeting": 0}
+              "revive": 14, "nurture": 14, "post-meeting": 0,
+              "final_payment": 2}   # the 3-working-day final-payment reminders; the notice itself is not gated
 
 
 def purpose(request: dict | None) -> str | None:

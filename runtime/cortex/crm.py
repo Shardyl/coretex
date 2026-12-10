@@ -1238,6 +1238,56 @@ RECURRING_CADENCE = {  # ongoing/retainer client: quarterly relationship check-i
     "steps": [{"after_days": 90, "repeat": 1, "action": "checkin"}],
 }
 
+# FIRST DELIVERY -> FINAL PAYMENT (owner, 10 Dec 2026): "whenever Cortex sees an email go out, usually with a WeTransfer
+# link on first delivery of any project, it needs to draft an email from [Ayresh] ... we require final payment on
+# approval before releasing any unwatermarked files ... followed up every 3 or 4 days". Step 0 is the notice, drafted
+# as soon as the engine sees it; then a reminder every 3 working days until the deal leaves delivery (Close & review,
+# Completed, or the Paid button: engine.final_payment_received). This cadence REPLACES the deal's won-work check-ins
+# and the pro forma's 8/15/22-day payment reminders while it runs, so the client is never chased twice.
+FINAL_PAYMENT_CADENCE = {
+    "name": "final_payment", "skip_weekends": True, "working_days": True,
+    "steps": [{"after_days": 0, "repeat": 1, "action": "final_notice"},
+              {"after_days": 3, "repeat": 20, "action": "final_payment"}],
+}
+FIRST_DELIVERY_STAGES = ("Booked", "Production", "Delivered")   # Final Payment already has its own chase
+_FIRST_DELIVERY_LINK = re.compile(r"https?://(?:[\w-]+\.)*(?:wetransfer\.com|we\.tl)/\S+", re.I)
+
+
+def final_payment_active(deal_id) -> bool:
+    p = db.one("select automation, cadence from crm_projects where id=%s", (int(deal_id),)) or {}
+    return p.get("automation") == "auto" and (p.get("cadence") or {}).get("name") == "final_payment"
+
+
+def arm_final_payment(deal_id: int, why: str) -> bool:
+    """Put a project onto the final-payment clock, once per deal. Moves it to Delivered first (that raises the balance
+    pro forma card), then sets the cadence and fires the notice on the next engine cycle. The behaviour is ON for a
+    company only while its finance-chasing skill carries the FIRST DELIVERY PAYMENT rule (logic lives in the skill)."""
+    p = db.one("select * from crm_projects where id=%s", (int(deal_id),))
+    if not p or p.get("stage") not in FIRST_DELIVERY_STAGES or p.get("automation") == "manual":
+        return False
+    if any(h.get("event") == "final_payment_chase" for h in (p.get("history") or [])):
+        return False                                 # first delivery only: a second WeTransfer is a revision
+    co = db.one("select id from companies where lower(slug)=lower(%s) or lower(name)=lower(%s)",
+                (_slug_for_org(p.get("company")) or "", p.get("company") or ""))
+    if not co:
+        return False
+    sk = db.one("select rules from skills where company_id=%s and skill_key='finance-chasing'", (co["id"],)) or {}
+    if not any(str(r).startswith("FIRST DELIVERY PAYMENT") for r in (sk.get("rules") or [])):
+        return False
+    if p.get("stage") != "Delivered":
+        set_project_stage(int(deal_id), "Delivered", actor="cortex", reason=why)
+    db.execute("update crm_projects set automation='auto', cadence=%s, followup_step=0, next_followup=now(), "
+               "updated_at=now(), history = history || %s::jsonb where id=%s",
+               (Json(FINAL_PAYMENT_CADENCE),
+                Json([{"ts": _now(), "event": "final_payment_chase",
+                       "text": f"First delivery: {why}. Final-payment notice drafted now, then a reminder every 3 "
+                               "working days until payment is received (Paid button, or the deal moves on)."}]),
+                int(deal_id)))
+    db.execute("update reminders set status='cancelled' where target_type='deal' and target_id=%s and "
+               "status in ('pending','snoozed') and created_by like 'cortex%%' and "
+               "(title ilike 'Payment follow-up%%' or title ilike 'Payment ESCALATION%%')", (str(int(deal_id)),))
+    return True
+
 
 def _stage_patterns(p: dict, old: str, new: str) -> None:
     """The lifecycle playbook, fired on stage changes. Every outward step is still a drafted card the

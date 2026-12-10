@@ -4129,7 +4129,29 @@ def _ensure_clean_email(skill: dict, company: dict, dreq: dict, draft: str,
         draft = _with_slides_link(draft, dreq)
     except Exception:  # noqa: BLE001
         pass
+    try:
+        draft = _strip_campaign_optout(draft)
+    except Exception:  # noqa: BLE001
+        pass
     return draft
+
+
+# THE "OUT" LINE BELONGS TO INSTANTLY CAMPAIGNS ONLY (owner, 10 Dec 2026). Card 2212, an engaged follow-up to Vikas
+# from rashad@sensa.digital, ended "If you're sure you'll never need support ... just reply "out" and I won't message
+# you again": it was drafted on outreach-cold-email-campaigns, whose OPT-OUT LINE rule said "every cold campaign
+# email". That line is for the campaign sequences sent from the outreach mailboxes (instantly.py writes and checks
+# those itself). Every email that passes through here is sent from one of OUR OWN addresses, which means they have
+# already engaged, so the line never survives the clean pass, whatever a rule or a model says.
+_CAMPAIGN_OPTOUT = re.compile(
+    r"\b(?:reply|respond|answer|write)\b[^\n]{0,60}?[\"'“‘]out[\"'”’]"
+    r"|\bwon'?t (?:message|email|contact) you again\b|\bnever (?:message|email|contact) you again\b", re.I)
+
+
+def _strip_campaign_optout(draft: str) -> str:
+    if not draft or not _CAMPAIGN_OPTOUT.search(draft):
+        return draft
+    lines = [ln for ln in draft.split("\n") if not _CAMPAIGN_OPTOUT.search(ln)]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
 # AN ATTACHED DECK'S SLIDES LINK IS IN THE BODY, ALWAYS (owner, 7 Dec 2026). Card 2145 (DTC) attached the AI influencer
@@ -5598,6 +5620,9 @@ def _spawn_followup_card(opp: dict, action: str) -> None:
         return
     # "something went to them in the last 3 days" (card 907) and every other may-we-contact check is gate.py now,
     # applied inside store.create_card below; a held chase restores its step there too.
+    if action in ("final_notice", "final_payment") and email:
+        _spawn_final_payment_card(co, opp, email, primary, action)
+        return
     # a chase is a sales email after the first reply: it drafts on sales-followup (13 Oct 2026)
     skill = store.get_skill_by_key(co["id"], "sales-followup") or store.get_skill_by_key(co["id"], "sales-first-response")
     label = {"checkin": "check-in", "revive": "revival"}.get(action, "follow-up")
@@ -5762,6 +5787,91 @@ def _spawn_followup_card(opp: dict, action: str) -> None:
                              f"{opp['id']}') and the chase is drafted on the next cycle.",
                              priority="high", category="reminder", company_id=co["id"], target_type="deal",
                              target_id=str(opp["id"]), dedup_key=f"no-contact:{opp['id']}")
+
+
+def _final_payment_sender(co: dict) -> str:
+    """Who writes the final-payment notice and reminders: profile `final_payment_sender`, else the first
+    `admin_draft_senders` (Sensa: Ayresh), else "" (the deal's usual sender decides)."""
+    data = profile.get(co["id"]) or {}
+    s = str(data.get("final_payment_sender") or "").strip().lower()
+    if not s:
+        s = next((str(x).strip().lower() for x in (data.get("admin_draft_senders") or []) if str(x).strip()), "")
+    return s
+
+
+def _spawn_final_payment_card(co: dict, opp: dict, email: str, primary: dict | None, action: str) -> None:
+    """FIRST DELIVERY -> FINAL PAYMENT (owner, 10 Dec 2026). The notice (step 0) and each 3-working-day reminder,
+    drafted on finance-chasing from the finance sender, continuing the delivery thread. WHAT it says is the FIRST
+    DELIVERY PAYMENT rule on that skill; code only says which one this is and hands over the facts."""
+    skill = store.get_skill_by_key(co["id"], "finance-chasing")
+    if not skill:
+        return
+    hist = opp.get("history") or []
+    armed = next((h for h in reversed(hist) if h.get("event") == "final_payment_chase"), {})
+    when = str(armed.get("ts") or "")[:10]
+    step = int(opp.get("followup_step") or 0)
+    if action == "final_notice":
+        brief = (f"FIRST DELIVERY PAYMENT NOTICE on the project '{opp['title']}': we have just sent the client the "
+                 f"first delivery (a WeTransfer link in our email{' of ' + when if when else ''}). Write the notice "
+                 "the FIRST DELIVERY PAYMENT standing rules on this skill describe, on the same thread.")
+    else:
+        brief = (f"FINAL PAYMENT REMINDER {step} on the project '{opp['title']}': the first delivery went to the "
+                 f"client{' on ' + when if when else ''} and the final payment has not been confirmed as received. "
+                 "Write the short reminder the FIRST DELIVERY PAYMENT standing rules on this skill describe, on the "
+                 "same thread.")
+    note = (opp.get("note") or "").strip()
+    if note:
+        brief += f"\nNOTES ON THE PROJECT (from the team, factor them in): {note[:800]}"
+    try:
+        thread = _deal_thread_context(co, email, msgs=_deal_thread_msgs(co, email, limit=5))
+        if thread:
+            brief += ("\nRECENT CORRESPONDENCE with them (newest first; stay consistent with it, and never repeat "
+                      "what they already answered):\n" + thread[:5000])
+    except Exception:  # noqa: BLE001
+        pass
+    name = (primary or {}).get("name") or ""
+    if not name:
+        c = db.one("select first_name, last_name from crm_master where lower(email)=lower(%s)", (email,))
+        name = " ".join(x for x in ((c or {}).get("first_name"), (c or {}).get("last_name")) if x).strip()
+    req = {"brief": brief, "inquiry": {"name": name, "email": email, "message": ""}, "followup": action,
+           "final_payment": True, "deal_id": opp["id"], "followup_step": step,
+           "system_note": (f"Final-payment {'notice' if action == 'final_notice' else 'reminder'} on the project "
+                           f"'{opp['title']}' after its first delivery. Tap Paid when the payment arrives.")}
+    sender = _final_payment_sender(co)
+    if sender:
+        req["from_email"] = sender
+        _rt = _rt_for_sender(co, sender)
+        if _rt:
+            req["mailbox_rt"] = _rt
+    t = store.create_card(co["id"], skill["id"], "email_reply", req, contact=email, deal_id=opp["id"])
+    if t:
+        db.execute("update tasks set deal_id=%s where id=%s", (opp["id"], t["id"]))
+    else:     # held by the contact gate: the step is not counted, the reason is on the deal
+        db.execute("update crm_projects set followup_step=%s where id=%s", (step, opp["id"]))
+
+
+def final_payment_received(deal_id: int, actor: str = "owner") -> dict:
+    """THE PAID BUTTON (owner, 10 Dec 2026): the final payment arrived. Cortex cannot see a bank account, so a person
+    says so: open final-payment cards on the deal are cancelled, and the project moves to Close & review, which turns
+    its clock off and cancels the payment reminders (crm.set_project_stage). Nothing is sent."""
+    p = db.one("select id, title, stage from crm_projects where id=%s", (int(deal_id),))
+    if not p:
+        return {"ok": False, "error": "project not found"}
+    closed = []
+    for t in db.query("select id from tasks where (deal_id=%s or request->>'deal_id'=%s) and "
+                      "coalesce(request->>'final_payment','')='true' and status in "
+                      "('queued','new','drafting','awaiting_approval','awaiting_correction')",
+                      (int(deal_id), str(int(deal_id)))):
+        store.update_task(t["id"], status="cancelled")
+        closed.append(t["id"])
+    if p.get("stage") in stages.DELIVERY:
+        crm.set_project_stage(int(deal_id), "Close & review", actor=actor, reason="final payment received")
+    db.execute("update crm_projects set automation=null, next_followup=null, updated_at=now() where id=%s and "
+               "cadence->>'name'='final_payment'", (int(deal_id),))
+    pipeline.log_deal(int(deal_id), "note", f"Final payment received (marked by {actor}). Final-payment reminders "
+                      "stopped" + (f"; card(s) {', '.join('#' + str(i) for i in closed)} cancelled." if closed else "."))
+    return {"ok": True, "closed": closed,
+            "note": f"Marked paid. '{p['title']}' moved to Close & review; payment reminders stopped."}
 
 
 def _rejudge_pending_replies(task: dict, env: dict, company: dict) -> None:
@@ -10494,6 +10604,13 @@ def _proforma_sent(task: dict) -> None:
     from . import proforma
     proforma.update_record(pf.get("number") or "", pf["pi"], status="sent",
                            sent=datetime.now(timezone.utc).isoformat(), email_card=task["id"])
+    _did = task.get("deal_id") or (task.get("request") or {}).get("deal_id")
+    if _did and crm.final_payment_active(_did):
+        # ONE CHASE, NOT TWO (owner, 10 Dec 2026): the first-delivery reminders already run every 3 working days on
+        # this project, so the pro forma's 8/15/22-day payment reminders are not armed on top of them
+        pipeline.log_deal(int(_did), "note", f"Pro forma {pf['pi']} sent; the final-payment reminders already running "
+                                             "on this project cover it, so no separate payment reminders were set.")
+        return
     _arm_on_done_reminders(task)
 
 

@@ -3092,6 +3092,17 @@ def crm_project_not_interested(id: int, u: dict = Depends(current_user)) -> dict
     return r
 
 
+@app.post("/api/crm/project/{id}/paid")
+def crm_project_paid(id: int, u: dict = Depends(current_user)) -> dict:
+    """The final payment arrived (owner, 10 Dec 2026): stops the first-delivery payment reminders, cancels the open
+    ones, moves the project to Close & review. Nothing is sent."""
+    _guard_deal(u, id)
+    r = engine.final_payment_received(id, actor=_person(u) or "owner")
+    if not r.get("ok"):
+        raise HTTPException(status_code=404, detail=r.get("error") or "project not found")
+    return r
+
+
 @app.post("/api/tasks/{task_id}/not-interested")
 def task_not_interested(task_id: int, u: dict = Depends(current_user)) -> dict:
     """Close a card about an incoming email, and every card that email raised, with nothing sent."""

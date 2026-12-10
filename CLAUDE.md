@@ -516,6 +516,43 @@ Cockpit (cortex-v97): `threadLine` under the opportunity line ("Sending on: <sub
 `POST /api/tasks/{id}/thread` {key} | {new_subject}. Picking never redrafts the body. Regress case: "an email card
 says which thread it sends on...".
 
+## First delivery starts the final-payment chase (owner, 10 Dec 2026)
+
+"Whenever Cortex sees an email go out, usually with a WeTransfer link on first delivery of any project ... draft an
+email from [Ayresh] ... we require final payment on approval before releasing any unwatermarked files ... followed up
+every 3 or 4 days." How it runs:
+- **Trigger:** `pipeline.record_send` (Cortex sends AND hand sends found by the sent sweep) checks OUR OWN words
+  (`gmail.new_part`, so a quoted client link never counts) for a WeTransfer / we.tl link
+  (`crm._FIRST_DELIVERY_LINK`) and calls `crm.arm_final_payment`.
+- **Arming, once per deal** (history event `final_payment_chase`): only in Booked / Production / Delivered (Final
+  Payment already has its own chase), never on a deal set to manual, and ONLY while the company's `finance-chasing`
+  skill carries the FIRST DELIVERY PAYMENT rule (Sensa 288 and Sky Vision 289 do; remove the rule to switch it off).
+  It moves the project to Delivered (that raises the balance pro forma card), sets `crm.FINAL_PAYMENT_CADENCE` (step 0 =
+  the notice, now; then a reminder every 3 working days, 20 of them) and cancels any pending pro forma payment reminders.
+- **The cards:** `engine._spawn_final_payment_card`, on `finance-chasing`, from `_final_payment_sender` (profile
+  `final_payment_sender`, else the first `admin_draft_senders`: Sensa = Ayresh; Sky Vision has none, so its deal's
+  usual sender), continuing the delivery thread, `request.final_payment = true`. The words are the skill rule's.
+  The notice (`final_notice`) is not gated; the reminders (`final_payment`) go through `gate.py` like any chase.
+- **One chase, not two:** while it runs, the deal's won-work check-ins are replaced, and `_proforma_sent` does not arm
+  the pro forma's 8/15/22-day reminders.
+- **Their reply** pauses it (`_pause_or_reschedule_followups`): a stated date moves it there, else it re-arms 3
+  working days after our answer goes.
+- **Stops:** the **Paid** button on any final-payment card (`POST /api/crm/project/{id}/paid` ->
+  `engine.final_payment_received`: open cards cancelled, project to Close & review, clock off), or the project moving
+  to Close & review / Completed by hand. Cortex cannot see a bank account, so a person always says it is paid.
+Cockpit build cortex-v105. Regress case: "a first delivery (a WeTransfer link in our email) starts the final-payment...".
+
+## The "out" line is for Instantly campaigns only (owner, 10 Dec 2026)
+
+Card 2212, an engaged follow-up to Vikas from rashad@sensa.digital, ended with the campaign opt-out ("just reply
+"out" and I won't message you again"): it drafted on `outreach-cold-email-campaigns`, whose OPT-OUT LINE rule said
+"every cold campaign email". Owner: anything from our own addresses means they have already engaged, so never the out
+option. Both opt-out rules (Sensa skill 120 and the universal one) now say campaign sequences only (backups
+`skill120_rules:backup-2026-12-10`, `universal_rules:outreach-cold-email-campaigns:backup-2026-12-10`), and
+`engine._strip_campaign_optout` removes the line in `_ensure_clean_email`, which every email Cortex sends from our own
+mailboxes passes through. The campaign sequences themselves are written and checked by `instantly.py`, untouched.
+Regress case: "an email sent from our own address never carries the campaign 'reply out' line".
+
 ## A nurture touch knows its note's age and the touches before it (owner, 3 Dec 2026)
 
 Card 2088 (Huru, Sensa) congratulated Adi on "the public launch and the Central Bank licence" for the FOURTH month
