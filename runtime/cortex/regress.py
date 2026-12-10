@@ -3003,6 +3003,9 @@ def _cases():
                   and "last.it.note?" in m and '"note": str(it.get("note") or "")[:300]' in fc)
          (open(_web + "/fitness/calisthenics.js", encoding="utf-8").read(),
           open(_web + "/../runtime/cortex/fitness_calisthenics.py", encoding="utf-8").read()))
+    case("only the morning Hume weigh-in is shown (first before noon, Dubai); every reading stays stored", "hume morning 10 Dec",
+         lambda: "extract(hour from at at time zone 'Asia/Dubai') < 12" in open(_web + "/../runtime/cortex/fitness.py", encoding="utf-8").read()
+         and "extract(hour from at at time zone 'Asia/Dubai') < 12" in open(_web + "/../runtime/cortex/fitreport.py", encoding="utf-8").read())
     case("the fitness app is always dark (report look) and green/amber/red stay the target signal", "dark app 9 Dec",
          lambda: "--bg:#0b1416;" in open(_web + "/fitness/index.html", encoding="utf-8").read()
          and "@media(prefers-color-scheme:dark){:root{" not in open(_web + "/fitness/index.html", encoding="utf-8").read()

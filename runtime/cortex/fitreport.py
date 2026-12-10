@@ -115,7 +115,8 @@ def _weight() -> dict:
 def _bodycomp() -> dict:
     # the first reading of each day (Dubai time): a morning reading is the comparable one
     rows = db.query("select distinct on ((at at time zone 'Asia/Dubai')::date) (at at time zone 'Asia/Dubai')::date d, "
-                    "kg, body_fat_pct from fitness.health_weights order by (at at time zone 'Asia/Dubai')::date, at")
+                    "kg, body_fat_pct from fitness.health_weights where extract(hour from at at time zone 'Asia/Dubai') < 12 "
+                    "order by (at at time zone 'Asia/Dubai')::date, at")
     return {"days": [[r["d"].isoformat(), _num(r["kg"]),
                       round(float(r["body_fat_pct"]), 1) if r["body_fat_pct"] is not None else None] for r in rows]}
 

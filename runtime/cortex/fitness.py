@@ -422,8 +422,11 @@ def health_pull(days: int = 400) -> dict:
                            "order by start_at", (days,))]
     w = [{"at": r["at"].isoformat(), "date": r["at"].date().isoformat(), "kg": _num(r["kg"]),
           "bodyFatPct": _num(r["body_fat_pct"])}
-         for r in db.query("select * from fitness.health_weights where at > now() - make_interval(days => %s) "
-                           "order by at", (days,))]
+         # owner 10 Dec 2026: only the MORNING weigh-in counts (first reading before noon, Dubai); the rest stay stored
+         for r in db.query("select * from (select distinct on ((at at time zone 'Asia/Dubai')::date) * "
+                           "from fitness.health_weights where at > now() - make_interval(days => %s) "
+                           "and extract(hour from at at time zone 'Asia/Dubai') < 12 "
+                           "order by (at at time zone 'Asia/Dubai')::date, at) m order by at", (days,))]
     last = db.one("select max(updated_at) as t from fitness.health_daily")
     return {"days": d, "sessions": s, "weights": w, "eightSleep": e8,
             "lastSync": last["t"].isoformat() if last and last.get("t") else None}

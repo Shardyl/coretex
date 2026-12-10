@@ -5255,3 +5255,9 @@ Checkbox "Not comparable" in the session Edit modal; history row shows "not comp
 **Report links point at coretex.uk (app v225, 9 Dec 2026).** The first link he sent (to his wife) was built from `location.origin`, but the installed fitness app runs from another host (`API_BASE` routes its API calls to coretex.uk), so the link opened a page that does not exist there. `share.js` now always builds `https://coretex.uk/report/#<token>`.
 
 **Fitness app dark redesign (owner, 9 Dec 2026, app v226).** He liked the coach report's look, so the whole app now wears it, layout unchanged. ONE palette in `web/fitness/index.html` `:root` (the light palette and the `prefers-color-scheme` dark block are gone, `color-scheme:dark`): background `--bg` #0b1416 with a teal glow, card gradient `--card-top` -> `--surface`, ink #eef4f3. Target colours keep their meaning through the same variables (`--teal` green, `--amber`, `--red`; `RAG` in food.js unchanged). A teal-filled button carries `--on-teal` dark text (13 places). Charts take the old dark branch (`isDark` is now `true`), retinted. Overrides sit in the block marked 'dark redesign' at the end of the main style. **Revert in one step: git tag `fitness-pre-dark-v225`** (restore `web/fitness/` from it and bump the versions).
+
+## Hume: morning weigh-in only (owner, 10 Dec 2026)
+Every Hume reading is still stored in `fitness.health_weights`, but the app feed (`fitness.py` weights) and the
+report's body-composition section (`fitreport._bodycomp`) use only the FIRST reading before 12:00 Dubai each day:
+that is the one he takes with the hand-held body-fat electrodes. Hand-logged morning weights still win per day.
+Regress case "hume morning 10 Dec".
