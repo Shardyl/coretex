@@ -1146,7 +1146,7 @@ window.foodCreatineUndo=function(){
 function weighCard(){
   const t=localDay(new Date()), w=bodyweightLog.find(b=>b.date===t);
   if(w)return `<div class="card" style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px">
-    <div><div class="fd-sub">Weigh-in</div><div style="font-size:18px;font-weight:800;color:var(--teal)">&#10003; ${w.kg} kg</div></div>
+    <div><div class="fd-sub">Weigh-in</div><div style="font-size:18px;font-weight:800;color:var(--teal)">&#10003; ${w.kg} kg${w.notes==='Hume'?'<span style="font-size:11px;font-weight:700;color:var(--ink3)"> &middot; from Hume</span>':''}</div></div>
     <button class="btn-sm" onclick="document.querySelector('.subnav-btn[data-sub=weight]').click()">Trend</button></div>`;
   return `<div class="card" style="padding:12px 16px;border:1px solid var(--amber)"><div class="fd-sub" style="margin-bottom:6px;color:var(--amber)">Morning weigh-in not logged yet</div>
     <div style="display:flex;gap:8px"><input class="fd-input" type="number" step="0.1" inputmode="decimal" id="wtTodayIn" placeholder="kg"/>
@@ -1917,7 +1917,7 @@ function renderWeight(){
       <div style="position:relative;width:100%;height:210px"><canvas id="fdWtChart" role="img" aria-label="Weight trend"></canvas></div>
     </div>
     <div class="card" style="padding:8px 12px">
-      ${all.slice().reverse().slice(0,7).map(w=>`<div class="fd-entry" style="cursor:pointer" onclick="foodEditWeight('${w.date}',${w.kg})"><div><div class="n">${w.kg} kg</div><div class="q">${fmtDateFull(w.date)}${isFree(shiftDay(w.date,-1))?' &middot; after a free day':''}${w.src==='watch'?' &middot; from Health Connect':''}</div></div>
+      ${all.slice().reverse().slice(0,7).map(w=>`<div class="fd-entry" style="cursor:pointer" onclick="foodEditWeight('${w.date}',${w.kg})"><div><div class="n">${w.kg} kg</div><div class="q">${fmtDateFull(w.date)}${isFree(shiftDay(w.date,-1))?' &middot; after a free day':''}${w.src==='watch'?' &middot; from Health Connect':''}${w.src==='log'&&(bodyweightLog.find(b=>b.date===w.date)||{}).notes==='Hume'?' &middot; from Hume':''}</div></div>
         ${w.src==='log'?`<button class="hist-del" onclick="event.stopPropagation();foodDelWeight('${w.date}')">&times;</button>`:''}</div>`).join('')||'<div class="fd-note">No weigh-ins yet.</div>'}
     </div>
     <div class="card"><div class="fd-row" style="margin-top:0">

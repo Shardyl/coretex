@@ -417,6 +417,25 @@ def milestone_save(uid: str | None, day: str, kg: float, label: str | None, note
     return milestones()
 
 
+# Owner, 11 Dec 2026: the morning Hume reading IS the morning weigh-in. As soon as it syncs, the first reading before
+# noon (Dubai) is written to the bodyweight log, so the Today card and the 05:30 reminder stop asking. Only a day with
+# NO weigh-in gets one (on conflict do nothing): a weight he types himself always wins, before or after.
+def hume_morning_to_log(days: int = 3) -> int:
+    rows = db.query(
+        "insert into fitness.bodyweight (day, kg, notes) "
+        "select d, kg, 'Hume' from (select distinct on ((at at time zone 'Asia/Dubai')::date) "
+        "(at at time zone 'Asia/Dubai')::date d, round(kg::numeric, 1) kg from fitness.health_weights "
+        "where at > now() - make_interval(days => %s) and extract(hour from at at time zone 'Asia/Dubai') < 12 "
+        "order by (at at time zone 'Asia/Dubai')::date, at) m "
+        "on conflict (day) do nothing returning day", (days,))
+    if rows:
+        try:
+            rescore_bodyweight_lifts()           # bodyweight lifts are scored by the weight on the day
+        except Exception as e:  # noqa: BLE001
+            print(f"[fitness] rescore after auto weigh-in failed: {e}", flush=True)
+    return len(rows)
+
+
 def health_pull(days: int = 400) -> dict:
     """What the app shows: daily totals, watch sessions and weigh-ins for the last `days` days."""
     d = [{"date": r["day"].isoformat(), "steps": r["steps"], "totalKcal": _num(r["total_kcal"]),
@@ -574,6 +593,8 @@ def ingest_health(doc: dict) -> dict:
                    "source=excluded.source, updated_at=now()",
                    (at, kg, _num(r.get("body_fat_pct")), (r.get("source") or "")[:120] or None))
         n["weights"] += 1
+    if doc.get("weights"):
+        n["auto_weighins"] = hume_morning_to_log()
     try:                                     # new watch workouts -> cardio log entries (best effort)
         n["cardio"] = reconcile_watch(since=date.today() - timedelta(days=10))
     except Exception as e:  # noqa: BLE001

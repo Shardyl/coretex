@@ -5274,3 +5274,10 @@ Regress case "hume morning 10 Dec".
 - The 6 Apr 2026 DEXA is in `fitness.lab_results` (panel "DEXA scan": 16.3%, lean 69.6 kg, hip T -1.3, trochanter
   T -1.4), from his health notes; the report PDF itself is not on the box.
 Regress case "goal weigh-in 10 Dec".
+
+## Fitness v229: the morning Hume reading is the weigh-in (owner, 11 Dec 2026)
+On every Health Bridge sync that carries weights, `fitness.hume_morning_to_log()` writes the first Hume reading
+before 12:00 Dubai into `fitness.bodyweight` (notes `Hume`) for any of the last 3 days with NO weigh-in
+(`on conflict (day) do nothing`), then rescores bodyweight lifts. So the Today card and the 05:30 reminder stop asking
+once it syncs; only creatine is left. A weight he types always wins (the app's upsert replaces it, notes cleared).
+The app tags these "from Hume". Regress case "hume auto weigh-in 11 Dec".

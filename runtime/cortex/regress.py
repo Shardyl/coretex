@@ -3003,6 +3003,9 @@ def _cases():
                   and "last.it.note?" in m and '"note": str(it.get("note") or "")[:300]' in fc)
          (open(_web + "/fitness/calisthenics.js", encoding="utf-8").read(),
           open(_web + "/../runtime/cortex/fitness_calisthenics.py", encoding="utf-8").read()))
+    case("the morning Hume reading fills the day's weigh-in only when he has not logged one", "hume auto weigh-in 11 Dec",
+         lambda: "on conflict (day) do nothing returning day" in open(_web + "/../runtime/cortex/fitness.py", encoding="utf-8").read()
+         and 'n["auto_weighins"] = hume_morning_to_log()' in open(_web + "/../runtime/cortex/fitness.py", encoding="utf-8").read())
     case("a goal weigh-in is a star on the chart and never a weigh-in; body fat shown is the Hume 7-day morning average, calories stay on DEXA lean", "goal weigh-in 10 Dec",
          lambda: "create table if not exists fitness.weight_milestones" in open(_web + "/../runtime/cortex/fitness.py", encoding="utf-8").read()
          and "weight_milestones" not in open(_web + "/../runtime/cortex/fitness.py", encoding="utf-8").read().split("def _bw_log")[1].split("\n\n")[0]
