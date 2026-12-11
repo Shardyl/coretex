@@ -3003,6 +3003,8 @@ def _cases():
                   and "last.it.note?" in m and '"note": str(it.get("note") or "")[:300]' in fc)
          (open(_web + "/fitness/calisthenics.js", encoding="utf-8").read(),
           open(_web + "/../runtime/cortex/fitness_calisthenics.py", encoding="utf-8").read()))
+    case("today's food logged after 16:00 defaults to now; before 16:00 or another day it is 16:00", "eat default after 4pm 11 Dec",
+         lambda: "return day===localDay(new Date())&&n>EAT_DEFAULT?n:EAT_DEFAULT;" in open(_web + "/fitness/food.js", encoding="utf-8").read())
     case("the morning Hume reading fills the day's weigh-in only when he has not logged one", "hume auto weigh-in 11 Dec",
          lambda: "on conflict (day) do nothing returning day" in open(_web + "/../runtime/cortex/fitness.py", encoding="utf-8").read()
          and 'n["auto_weighins"] = hume_morning_to_log()' in open(_web + "/../runtime/cortex/fitness.py", encoding="utf-8").read())

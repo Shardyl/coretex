@@ -5281,3 +5281,8 @@ before 12:00 Dubai into `fitness.bodyweight` (notes `Hume`) for any of the last 
 (`on conflict (day) do nothing`), then rescores bodyweight lifts. So the Today card and the 05:30 reminder stop asking
 once it syncs; only creatine is left. A weight he types always wins (the app's upsert replaces it, notes cleared).
 The app tags these "from Hume". Regress case "hume auto weigh-in 11 Dec".
+
+## Fitness v230: food time default after 4 pm (owner, 11 Dec 2026)
+`defaultHM(day)`: today's food logged after 16:00 defaults to the time logged; before 16:00, or any other day
+(he logs tomorrow's meals the evening before), it defaults to 16:00. Now still overrides. Regress case
+"eat default after 4pm 11 Dec".
