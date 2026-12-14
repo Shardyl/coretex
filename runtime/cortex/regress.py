@@ -4048,6 +4048,23 @@ def _cases():
     case("extracted document text with NUL bytes is stored without them", "library doc #1910, deal 225 proposal",
          _nul_text)
 
+    def _ora_deck_controls():
+        # ORA deal 225, 14 Dec 2026: the owner's 7 style frames could not reach the proposal (no cover from his own
+        # picture) and "only the DSO film" still printed three Jumeirah Golf Estates films refilled by rating
+        cov = deck._COVER_NAME
+        names_ok = (cov.search("1 - cover.png") and cov.search("Cover_garden.jpg") and cov.search("COVER.png")
+                    and not cov.search("discovery.png") and not cov.search("coverage day 2.jpg"))
+        solo = (deck.solo_film_asked("Our work: only the Dubai Silicon Oasis film, full page.")
+                and deck.solo_film_asked("Just show that one video")
+                and not deck.solo_film_asked("Show the DSO film. Only change the cover.")
+                and not deck.solo_film_asked("Add the District IO film"))
+        src = inspect.getsource(engine._revise_proposal)
+        wired = ("folder_cover" in src and "solo_film_asked" in src and 'sm["solo"] = True' in src
+                 and 'sm.get("solo")' in inspect.getsource(deck.render))
+        return bool(names_ok and solo and wired)
+    case("a folder picture named cover is the deck cover, and 'only' one film prints that film alone",
+         "ORA Iraq proposal, deal 225", _ora_deck_controls)
+
     def _backup_unreadable_table():
         # 23 Nov to 14 Dec 2026: fitness._steam_hidden_2026_11_22, made by hand as postgres with no grant for the
         # app role, failed pg_dump every night ("permission denied ... LOCK TABLE") and no backup reached Drive

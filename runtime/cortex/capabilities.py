@@ -141,7 +141,9 @@ CAPABILITIES: list[tuple[str, str]] = [
      "When BOTH the proposal card and the quotation card are approved (either order) the email to the deal's "
      "contact is drafted on the existing thread with the deck and the quotation attached; it lands in the "
      "Inbox and sends only on his PIN, so never draft that email separately unless he asks. Pass quotation_number when a quote already exists so the deck cannot contradict it. Files to the "
-     "client's Drive folder and the library; it never contacts the client."),
+     "client's Drive folder and the library; it never contacts the client. On the card: a Drive folder link puts "
+     "its pictures on a page (a picture named 'cover' becomes the deck cover, the folder's numbering is the order), "
+     "and 'only the <film> film' shows that one film full page instead of three."),
     ("Documents on a deal",
      "A client's documents (brief, RFP, clarification record) are filed ON THE DEAL: automatically from their "
      "emails (every route, tenders included), and from Talk with save_document(deal_id=...). deal_timeline "

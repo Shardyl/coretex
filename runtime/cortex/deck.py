@@ -294,9 +294,13 @@ def fetch_drive_photos(folder_id: str, out_dir: str, limit: int = 6, max_side: i
     name = meta.json().get("name") if meta.status_code == 200 else folder_id
     files = [f for f in drive.list_folder(folder_id, token=tok)
              if str(f.get("mimeType") or "").startswith("image/")]
-    files.sort(key=lambda f: f.get("name") or "")
-    if not files:
-        return {"name": name, "images": [], "total": 0, "missing": list(names or [])}
+    # THE FOLDER IS THE CONTROL SURFACE (ORA deal 225, 14 Dec 2026): his numbering is the order ("2" before "10"),
+    # and a picture he names "cover" is the deck's cover, not one of the grid.
+    files.sort(key=lambda f: [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", f.get("name") or "")])
+    cover_f = next((f for f in files if _COVER_NAME.search(f.get("name") or "")), None)
+    files = [f for f in files if f is not cover_f]
+    if not files and not cover_f:
+        return {"name": name, "images": [], "total": 0, "missing": list(names or []), "cover": None}
     missing = []
     if names:
         by_stem = {re.sub(r"\.[a-z0-9]+$", "", f["name"], flags=re.I).upper(): f for f in files}
@@ -309,17 +313,33 @@ def fetch_drive_photos(folder_id: str, out_dir: str, limit: int = 6, max_side: i
         step = max(1, len(files) // limit)
         picks = files[::step][:limit]
     os.makedirs(out_dir, exist_ok=True)
-    paths = []
-    for f in picks:
+
+    def _get(f, side):
         try:
             im = Image.open(_io.BytesIO(drive.download(f["id"], token=tok))).convert("RGB")
-            im.thumbnail((max_side, max_side))
+            im.thumbnail((side, side))
             p = os.path.join(out_dir, f"photo-{f['id'][:10]}.jpg")
             im.save(p, "JPEG", quality=86)
-            paths.append(p)
+            return p
         except Exception:  # noqa: BLE001
-            continue
-    return {"name": name, "images": paths, "total": len(files), "missing": missing}
+            return None
+    paths = [p for p in (_get(f, max_side) for f in picks) if p]
+    cover = _get(cover_f, 2000) if cover_f else None
+    return {"name": name, "images": paths, "total": len(files), "missing": missing, "cover": cover}
+
+
+_COVER_NAME = re.compile(r"(?:^|[^a-z])cover(?:[^a-z]|$)", re.I)
+_SOLO_FILM = re.compile(r"\b(?:only|just|single|one film|on its own|alone)\b", re.I)
+
+
+def solo_film_asked(text: str) -> bool:
+    """'Only the District IO film' / 'just that one video': ONE film, shown full frame, no refill by rating
+    (ORA deal 225, 14 Dec 2026: three Jumeirah Golf Estates films read as social content beside a city launch).
+    Read per sentence, so an 'only' elsewhere in his reply does not count."""
+    for s in re.split(r"[.!?\n]+", text or ""):
+        if _SOLO_FILM.search(s) and _FILM_WORDS.search(s):
+            return True
+    return False
 
 
 def film_caption(f: dict) -> str:
@@ -1672,6 +1692,8 @@ _SPEC_SCHEMA = """{
  "samples": {"kicker": "03 - Our work", "heading": "one line", "intro": "1-2 sentences",
              "categories": ["media library slugs matching this enquiry, lowercase"],
              "captions": ["one short caption per film, in order, no film titles"]},
+ "photos": {"kicker": "", "heading": "one line", "intro": "1-2 sentences",
+            "_note": "ONLY when the owner gave photographs or images: the words for that page; code places the pictures"},
  "timeline": {"kicker": "04 - How it runs", "heading": "one line, states the elapsed span",
               "phases": [{"when": "WEEK 1", "title": "", "body": ""}],
               "cards": [{"title": "", "body": ""}]},
@@ -1856,7 +1878,14 @@ def render(co: dict, customer: str, spec: dict, *, label: str | None = None, out
 
     films = []
     sm = spec.get("samples") or {}
-    if sm and our_work_page(co):
+    solo = films_by_ids(co["id"], (sm.get("video_ids") or [])[:1]) if sm.get("solo") else []
+    if solo and our_work_page(co):   # ONE film he chose, full frame, the page itself the link (ORA, 14 Dec 2026)
+        f = solo[0]
+        films.append(f)
+        d.lead(sm.get("kicker", ""), sm.get("heading") or f["title"], sm.get("intro") or film_caption(f),
+               thumbnail(f["youtube_video_id"], out_dir), f"https://www.youtube.com/watch?v={f['youtube_video_id']}",
+               section="Our work")
+    elif sm and our_work_page(co):
         # films the owner NAMED lead the page (China Innovation Center for Rana's event coverage, rated 4 and
         # never picked by rating alone, 17 Sep 2026); the rest is filled by category and rating
         picked = films_by_ids(co["id"], sm.get("video_ids") or [])

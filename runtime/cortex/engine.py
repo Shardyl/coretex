@@ -9522,6 +9522,7 @@ def _revise_proposal(task: dict, skill: dict, company: dict, text: str, quote_ca
     # take out <film>" takes it off; otherwise the named film leads the page.
     fid = deck.drive_folder_in_text(text) or ((spec.get("photos") or {}).get("folder")
                                               if deck.photo_names_in_text(text) else None)
+    folder_cover = None
     if fid:   # a Drive folder of photographs in his reply becomes a photography page (17 Sep 2026); frames he
         # names ("use MHP01150, MHT00028 ...") are taken by file name, in his order
         got = deck.fetch_drive_photos(fid, os.path.join(QUOTES_DIR, f"photos-{task['id']}"),
@@ -9530,6 +9531,8 @@ def _revise_proposal(task: dict, skill: dict, company: dict, text: str, quote_ca
             notifications.notify(f"Card #{task['id']}: photos not found in the folder: " + ", ".join(got["missing"]),
                                  "Check the file names.", category="approval", company_id=task.get("company_id"),
                                  target_type="task", target_id=str(task["id"]))
+        if got.get("cover"):   # a picture he named "cover" in that folder becomes the deck's cover (ORA, 14 Dec 2026)
+            folder_cover = got["cover"]
         if got.get("images"):
             new["photos"] = {**(new.get("photos") or {}), "folder": fid, "images": got["images"],
                              "heading": (new.get("photos") or {}).get("heading") or "Event photography",
@@ -9549,16 +9552,22 @@ def _revise_proposal(task: dict, skill: dict, company: dict, text: str, quote_ca
                      r"replac\w*|instead|wrong|mistake|shouldn'?t|should not|don'?t want|not (?:be )?in)\b", text, re.I):
             sm["video_ids"] = [v for v in have if v not in named]
             sm["dropped"] = sorted(set(sm.get("dropped") or []) | set(named))
+        elif deck.solo_film_asked(text):   # "only the District IO film": that one film, full frame, no refill
+            sm["video_ids"] = named[:1]
+            sm["named"] = sorted(set(sm.get("named") or []) | set(named[:1]))
+            sm["dropped"] = sorted((set(sm.get("dropped") or []) | set(have)) - set(named[:1]))
+            sm["solo"] = True
         else:
             sm["video_ids"] = (named + [v for v in have if v not in named])[:3]
             sm["named"] = sorted(set(sm.get("named") or []) | set(named))
+            sm.pop("solo", None)
         new["samples"] = sm
     ver = int(req.get("version") or 1) + 1
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     same_cover = ((new.get("cover") or {}).get("image_subject") or "") == ((spec.get("cover") or {}).get("image_subject") or "")
     out = deck.render(company, customer, new, label=req.get("label"), out_dir=QUOTES_DIR,
                       filename=f"proposal-{company.get('slug')}-{stamp}-{secrets.token_hex(3)}-v{ver}.pdf",
-                      cover_path=req.get("cover") if same_cover else None)
+                      cover_path=folder_cover or (req.get("cover") if same_cover else None))
     name = _proposal_name(customer, qn, ver, stamp)
     old_ids = [d.get("id") for d in (req.get("attach_docs") or []) if d.get("id")]
     doc, filed = _file_proposal_pdf(company, customer, name, out["path"], did, qn, supersede=old_ids)
