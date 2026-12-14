@@ -4079,7 +4079,7 @@ def _cases():
         cmd = seen.get("cmd") or []
         live = db.query(bd._UNREADABLE_SQL)      # the query itself must run, as the app role, on the real catalog
         return (args == ['--exclude-table="fitness"."_steam_hidden_2026_11_22"', '--exclude-table="odd"."a""b"']
-                and '"$@"' in cmd[3] and cmd[4:] == ["bash", args[0]] and isinstance(live, list)
+                and '"$@"' in cmd[4] and cmd[5:] == ["bash", args[0]] and isinstance(live, list)
                 and any(c["key"] == "table_unreadable_by_app" for c in _inv.CHECKS))
     case("one table the app cannot read is left out of the backup, never fails the whole run",
          "backup off Drive 23 Nov to 14 Dec 2026 (fitness._steam_hidden_2026_11_22)", _backup_unreadable_table)
