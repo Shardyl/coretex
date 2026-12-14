@@ -33,13 +33,23 @@ Hetzner box `cortex-1`. Read this before touching anything.
   day-to-day, so remembered passwords drift (bit Gino 25 Aug 2026). Cockpit demo mode
   (passcode `demo`, sample data) was removed the same day — no unauthenticated entry.
 
-## The nightly backup (fixed 25 Oct 2026)
+## The nightly backup (fixed 25 Oct 2026, again 14 Dec 2026)
 - `runtime/backup_drive.py` (cron 03:00 UTC as cortex, log `/opt/coretex/backup.log`): pg_dump + knowledge tar to
   Drive folder `1oEKRo6...`, keep 30. NO BACKUP REACHED DRIVE 23 to 25 Oct: the upload read the whole 1.5 GB archive into
   memory (OOM-killed 23 Oct before its cleanup), leftovers filled the 3.8 GB `/tmp` tmpfs, the next runs died with "no
   space left" (and /tmp being full broke PDF builds too). Now: work dir `/var/tmp/cortex-backup` (real disk), dump
   streamed through gzip, resumable upload in 32 MB chunks, leftovers cleared at start, success stamps setting
   `backup_last_ok`; health check `backup_not_reaching_drive` (36 h) raises a notice. Never write big files to /tmp.
+- **Second outage, 23 Nov to 14 Dec 2026 (three weeks, no backup).** A table made BY HAND as `postgres` on 22 Nov
+  (`fitness._steam_hidden_2026_11_22`) had no grant for the `cortex` role, so pg_dump died every night on
+  "permission denied ... LOCK TABLE", and one unreadable table failed the whole run, knowledge tar included. Now
+  `_dump_db` asks the catalog which tables the app role cannot SELECT, leaves them out (`--exclude-table`), prints
+  a WARNING line in the log, and health check `table_unreadable_by_app` raises them. The table was granted, and
+  `fitness` got default privileges for `postgres`-created tables (as `yolo` already had). **A table you create
+  as postgres must be granted to cortex in the same breath.** First diagnostic is always `tail backup.log`: the
+  notice says only "not reaching Drive". Regress case "one table the app cannot read is left out of the backup...".
+  Watch: the knowledge archive is ~5.1 GB a night (1.5 GB in Oct), so 30 kept is ~160 GB on the shared drive, and
+  two runs were OOM "Killed" on 11 and 12 Nov.
 
 ## Start of every session: the repeating-fault list (owner, 18 Oct 2026)
 
