@@ -150,6 +150,20 @@ CHECKS = [
                "where key='backup_last_ok'), 'epoch'::timestamptz) < now() - interval '36 hours'",
     },
     {
+        # 14 Dec 2026: a table made by hand as postgres (fitness._steam_hidden_2026_11_22) had no grant for the
+        # app role; pg_dump failed on it every night for three weeks. backup_drive.py now leaves such a table
+        # out of the dump, so this is how it gets noticed and granted.
+        "key": "table_unreadable_by_app",
+        "what": "A table the Cortex app role cannot read (it is left out of the nightly backup)",
+        "owner": {"title": "A database table is missing from the backup",
+                  "body": "A table the Cortex app cannot read is being left out of the nightly backup. Grant it: "
+                          "sudo -u postgres psql -d cortex -c 'grant select, insert, update, delete on <table> to cortex'."},
+        "sql": "select c.oid::bigint as id, n.nspname || '.' || c.relname as name from pg_class c join pg_namespace n "
+               "on n.oid = c.relnamespace where c.relkind in ('r','p','m','S') and n.nspname not in "
+               "('pg_catalog','information_schema') and n.nspname not like 'pg_toast%%' and n.nspname not like "
+               "'pg_temp%%' and not has_table_privilege(c.oid, 'SELECT')",
+    },
+    {
         "key": "opportunity_without_contact",
         "what": "An open opportunity has no designated contact (no email and no phone)",
         "owner": {"deal": "id",

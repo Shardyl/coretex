@@ -53,12 +53,41 @@ def _ts() -> str:
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
 
 
+# 14 Dec 2026: no backup reached Drive from 23 Nov to 14 Dec. A table made by hand as `postgres` on 22 Nov
+# (fitness._steam_hidden_2026_11_22) carried no grant for the cortex role, pg_dump could not LOCK it, and ONE
+# unreadable table failed the WHOLE run, the knowledge archive included. Now a table the app role cannot read is
+# left out of the dump, named in the log, and raised by the health check (`table_unreadable_by_app`), so the rest
+# of the database still reaches Drive and the gap is visible instead of fatal.
+_UNREADABLE_SQL = ("select n.nspname as schema, c.relname as name from pg_class c join pg_namespace n on "
+                   "n.oid = c.relnamespace where c.relkind in ('r','p','m','S') and n.nspname not in "
+                   "('pg_catalog','information_schema') and n.nspname not like 'pg_toast%%' and "
+                   "n.nspname not like 'pg_temp%%' and not has_table_privilege(c.oid, 'SELECT') "
+                   "order by 1, 2")
+
+
+def _quote_ident(s: str) -> str:
+    return '"' + s.replace('"', '""') + '"'
+
+
+def _exclude_args(tables: list[dict]) -> list[str]:
+    """pg_dump arguments that leave out each table exactly (quoted, so no pattern characters apply)."""
+    return [f"--exclude-table={_quote_ident(t['schema'])}.{_quote_ident(t['name'])}" for t in tables]
+
+
+def _unreadable_tables() -> list[dict]:
+    return db.query(_UNREADABLE_SQL)
+
+
 def _dump_db(ts: str) -> tuple[str, str]:
     name = f"cortex-db-{ts}.sql.gz"
     path = os.path.join(WORK_DIR, name)
+    skipped = _unreadable_tables()
+    if skipped:
+        print("WARNING: left out of the dump, the app role cannot read them (grant SELECT to fix): "
+              + ", ".join(f"{t['schema']}.{t['name']}" for t in skipped))
     env = {**os.environ, "PGURL": config.require("DATABASE_URL"), "OUT": path}
-    p = subprocess.run(["bash", "-o", "pipefail", "-c", 'pg_dump "$PGURL" | gzip -6 > "$OUT"'],
-                       env=env, capture_output=True)
+    p = subprocess.run(["bash", "-o", "pipefail", "-c", 'pg_dump "$PGURL" "$@" | gzip -6 > "$OUT"', "bash",
+                        *_exclude_args(skipped)], env=env, capture_output=True)
     if p.returncode != 0:
         raise SystemExit("pg_dump failed: " + p.stderr.decode()[:300])
     return name, path

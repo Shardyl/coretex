@@ -4047,6 +4047,42 @@ def _cases():
                 and plain == "ab" and "\x00" not in office and _docs.clean_text(None) == "" and wired)
     case("extracted document text with NUL bytes is stored without them", "library doc #1910, deal 225 proposal",
          _nul_text)
+
+    def _backup_unreadable_table():
+        # 23 Nov to 14 Dec 2026: fitness._steam_hidden_2026_11_22, made by hand as postgres with no grant for the
+        # app role, failed pg_dump every night ("permission denied ... LOCK TABLE") and no backup reached Drive
+        import importlib.util
+        from . import invariants as _inv
+        spec = importlib.util.spec_from_file_location(
+            "backup_drive_case", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                              "backup_drive.py"))
+        bd = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bd)
+        bad = [{"schema": "fitness", "name": "_steam_hidden_2026_11_22"}, {"schema": "odd", "name": 'a"b'}]
+        args = bd._exclude_args(bad)
+        seen = {}
+
+        class _P:
+            returncode = 0
+            stderr = b""
+
+        def _run(cmd, **kw):
+            seen["cmd"] = cmd
+            return _P()
+        o_run, o_un = bd.subprocess.run, bd._unreadable_tables
+        try:
+            bd.subprocess.run = _run
+            bd._unreadable_tables = lambda: bad[:1]
+            bd._dump_db("20261214-000000")
+        finally:
+            bd.subprocess.run, bd._unreadable_tables = o_run, o_un
+        cmd = seen.get("cmd") or []
+        live = db.query(bd._UNREADABLE_SQL)      # the query itself must run, as the app role, on the real catalog
+        return (args == ['--exclude-table="fitness"."_steam_hidden_2026_11_22"', '--exclude-table="odd"."a""b"']
+                and '"$@"' in cmd[3] and cmd[4:] == ["bash", args[0]] and isinstance(live, list)
+                and any(c["key"] == "table_unreadable_by_app" for c in _inv.CHECKS))
+    case("one table the app cannot read is left out of the backup, never fails the whole run",
+         "backup off Drive 23 Nov to 14 Dec 2026 (fitness._steam_hidden_2026_11_22)", _backup_unreadable_table)
     return C
 
 
