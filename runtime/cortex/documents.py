@@ -50,7 +50,20 @@ alter table company_documents add column if not exists slides_url text;     -- t
 MAX_TEXT = 60_000    # extracted text kept per document: a 30-page brief or a full meeting write-up, never a data dump
 
 
+def clean_text(t: str | None) -> str:
+    """Text safe to store in a Postgres text column. NUL BYTES ARE STRIPPED (13 Dec 2026: library doc #1910, a
+    bilingual Arabic/English PDF printed by headless Edge, extracted with 1,746 NULs; caching it raised "PostgreSQL
+    text fields cannot contain NUL bytes" and create_proposal on deal 225 crashed three times). Every write to
+    company_documents.text goes through here."""
+    return (t or "").replace("\x00", "")
+
+
 def extract_text(mime: str, filename: str, data: bytes) -> str:
+    """Readable text of a document, NUL-free (clean_text). See _extract_text."""
+    return clean_text(_extract_text(mime, filename, data))
+
+
+def _extract_text(mime: str, filename: str, data: bytes) -> str:
     """Readable text of a document, for Talk and the proposal writer. PDFs through pypdf (the drafter reads
     PDF bytes natively, but a stored document is read back as text); office files through doctext. '' when
     unreadable. A PDF whose extractor puts every word on its own line (the SEF'27 brief, 15 Sep 2026) is
@@ -112,8 +125,12 @@ def text_of(doc: dict) -> str:
                 images=["data:application/pdf;base64," + base64.b64encode(data).decode()]).strip()[:MAX_TEXT]
     except Exception:  # noqa: BLE001
         return ""
+    t = clean_text(t)
     if t:
-        db.execute("update company_documents set text=%s where id=%s", (t, doc["id"]))
+        try:    # a failed cache write never fails the reader: the text is still returned
+            db.execute("update company_documents set text=%s where id=%s", (t, doc["id"]))
+        except Exception:  # noqa: BLE001
+            pass
     return t
 
 
@@ -262,7 +279,7 @@ def save(company_id: int, slug: str, filename: str, mime: str, data: bytes,
         "deal_id, text) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning *",
         (company_id, (kind or "document").strip().lower(), fn,
          mime or "application/octet-stream", len(data), path, sha, uploaded_by,
-         int(deal_id) if deal_id else None, (text or None)))
+         int(deal_id) if deal_id else None, (clean_text(text) or None)))
     if push:
         try:                    # canonical copy -> the company's Drive Documents folder (cache stays local)
             push_to_drive(row)

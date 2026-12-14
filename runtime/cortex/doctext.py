@@ -36,7 +36,12 @@ def kind_for(mime: str, filename: str) -> str | None:
 
 
 def extract(mime: str, filename: str, data: bytes) -> str:
-    """Extracted text of the document, trimmed to MAX_CHARS. '' when unreadable — never raises."""
+    """Extracted text of the document, trimmed to MAX_CHARS, NUL bytes stripped (a NUL cannot be stored in
+    Postgres text: doc #1910, 13 Dec 2026). '' when unreadable — never raises."""
+    return _extract(mime, filename, data).replace("\x00", "")
+
+
+def _extract(mime: str, filename: str, data: bytes) -> str:
     kind = kind_for(mime, filename)
     try:
         if kind == "docx":

@@ -6376,7 +6376,7 @@ def _file_deal_document(co: dict, deal_id: int, filename: str, mime: str, data: 
                          kind=kind, uploaded_by=(source or "cortex")[:120], push=False,
                          deal_id=int(deal_id), text=text or None)
     if text and not doc.get("text"):
-        db.execute("update company_documents set text=%s where id=%s", (text, doc["id"]))
+        db.execute("update company_documents set text=%s where id=%s", (documents.clean_text(text), doc["id"]))
     if not doc.get("drive_id"):
         try:
             from . import drive as _drive

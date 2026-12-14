@@ -4011,6 +4011,42 @@ def _cases():
                 and "cold_campaign" in inspect.getsource(_cap))
     case("the Instantly tools, the reply poll and the monthly plan are all reachable",
          "owner, 1 Dec 2026 (a capability nobody can call is not one)", _instantly_wired)
+
+    def _nul_text():
+        # doc #1910 (bilingual Arabic/English PDF printed by headless Edge) extracted with 1,746 NULs; caching it
+        # raised "PostgreSQL text fields cannot contain NUL bytes" and create_proposal on deal 225 crashed 3 times
+        import pypdf
+        from . import doctext, documents as _docs
+        raw = "\u0639\u0631\u0636\x00 Proposal\x00\x00 brief\x00"
+
+        class _Page:
+            def extract_text(self):
+                return raw
+
+        class _Reader:
+            def __init__(self, *_a, **_k):
+                self.pages = [_Page(), _Page()]
+
+        writes = []
+        o_reader, o_full, o_bytes, o_exec = pypdf.PdfReader, _docs._full, _docs.read_bytes, _docs.db.execute
+        try:
+            pypdf.PdfReader = _Reader
+            pdf = _docs.extract_text("application/pdf", "1910.pdf", b"%PDF-1.4")
+            _docs._full = lambda d: dict(d)
+            _docs.read_bytes = lambda d: b"%PDF-1.4"
+            _docs.db.execute = lambda sql, params=None: writes.append(params)
+            cached = _docs.text_of({"id": 1910, "mime": "application/pdf", "filename": "1910.pdf", "text": None})
+        finally:
+            pypdf.PdfReader, _docs._full, _docs.read_bytes, _docs.db.execute = o_reader, o_full, o_bytes, o_exec
+        plain = _docs.extract_text("text/plain", "notes.txt", "a\x00b".encode())
+        office = doctext.extract("text/csv", "x.csv", b"a,\x00b")
+        stored = [p for w in writes for p in (w or ()) if isinstance(p, str)]
+        wired = ("clean_text(text)" in inspect.getsource(_docs.save)
+                 and "documents.clean_text(text)" in inspect.getsource(engine._file_deal_document))
+        return (pdf and "\x00" not in pdf and "Proposal" in pdf and cached == pdf and stored == [pdf]
+                and plain == "ab" and "\x00" not in office and _docs.clean_text(None) == "" and wired)
+    case("extracted document text with NUL bytes is stored without them", "library doc #1910, deal 225 proposal",
+         _nul_text)
     return C
 
 
