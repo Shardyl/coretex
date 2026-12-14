@@ -2504,7 +2504,11 @@ brief PDF was never opened: the tender path reads 1,500 chars of the email), fee
 rewrote its summary text, Talk could not read a PDF attached to a message, and approving a deck did nothing.
 - DOCUMENTS ON A DEAL: `company_documents.deal_id` + `text` (extracted, `documents.extract_text`: pypdf for PDFs,
   doctext for office files; a word-per-line PDF is collapsed to prose). `documents.for_deal`, `documents.text_of`
-  (cached on the row). `engine._file_deal_document(co, deal_id, ...)` = library row on the deal + the client's
+  (cached on the row). NO NUL BYTES IN STORED TEXT (14 Dec 2026): every write to `company_documents.text` goes
+  through `documents.clean_text` (extract_text, text_of incl. model transcription, save(text=), _file_deal_document;
+  doctext.extract strips too), and a failed cache write in text_of returns the text instead of raising. Doc #1910
+  (bilingual PDF from headless Edge, 1,746 NULs) crashed create_proposal on deal 225 three times. Regress case:
+  "extracted document text with NUL bytes is stored without them". `engine._file_deal_document(co, deal_id, ...)` = library row on the deal + the client's
   Drive folder (once) + a `document_filed` timeline event (ref-deduped). `_file_inbound_attachments` runs on every
   inbound route with a deal: `_draft_direct_reply` (incl. the auto-qualified deal), `_track_tender` (rt_key/client
   now passed through `_flag_skipped_opportunity`), `poll_sales_replies`. Images are never filed (context, not a
