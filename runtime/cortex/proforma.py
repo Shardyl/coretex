@@ -407,7 +407,7 @@ td small {{ display: block; font-size: 8pt; }}
 </div>
 <table>
   <tr><th>Description</th><th style="width:18%">Rate</th><th style="width:10%">Qty</th><th style="width:18%">Line Total</th></tr>
-  <tr><td>{_e(row["description"])}</td><td>{m(row["amount"])}<small>+VAT</small></td><td>1</td><td>{m(row["amount"])}</td></tr>
+  <tr><td>{_e(row["description"])}</td><td>{m(row["amount"])}{"<small>+VAT</small>" if float(row.get("vat_rate", vat_rate(data))) > 0 else ""}</td><td>1</td><td>{m(row["amount"])}</td></tr>
 </table>
 <div class="tot">
   <div><span>Subtotal</span><span>{m(row["amount"])}</span></div>
