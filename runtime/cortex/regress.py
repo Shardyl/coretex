@@ -1583,6 +1583,32 @@ def _cases():
          "owner 7 Dec: card 2145 (DTC) showed the Slides link beside the attached deck but the email body had none: "
          "'I would have thought that the link would be in the body of the email'",
          _slides_in_body)
+    def _zero_vat_invoices():
+        from . import engine as _en, proforma as _pf, taxinvoice as _ti
+        num = "ZZZ-REGRESS-0VAT"
+        db.execute("delete from settings where key=%s", (f"quote_vat:{num}",))
+        prof = _pf.vat_for(num, {"vat": "5%"})[0] == 0.05 and _pf.vat_rate({"vat": 0}) == 0.0 \
+            and _pf.vat_rate({}) == 0.05
+        zero = _pf.vat_for(num, {"vat": "5%"}, 0) == (0.0, "")
+        try:
+            _pf.vat_for(num, {}, 150)
+            bad = False
+        except ValueError:
+            bad = True
+        _pf.remember_vat(num, 0.0, "Zero-rated supply.", by="regress")
+        kept = _pf.vat_for(num, {"vat": "5%"}) == (0.0, "Zero-rated supply.")
+        db.execute("delete from settings where key=%s", (f"quote_vat:{num}",))
+        words = (_en._vat_words({"vat_rate": 0.0}) == "(VAT at 0%)" and _en._vat_words({"vat_rate": 0.05}) == "including VAT"
+                 and _en._vat_words({}) == "including VAT")
+        wired = ("vat_for(number, data, vat_pct)" in inspect.getsource(_pf.issue)
+                 and "vat_for(number, data, vat_pct)" in inspect.getsource(_ti.build)
+                 and "remember_vat(" in inspect.getsource(_en.deliver_proforma)
+                 and "remember_vat(" in inspect.getsource(_en.deliver_tax_invoice)
+                 and "row.get(\"vat_rate\"" in inspect.getsource(_pf.render))
+        return prof and zero and bad and kept and words and wired
+    case("a pro forma or tax invoice can be issued at 0% VAT, and the rate stays with that quotation",
+         "owner 16 Dec: 'fix Cortex so that it can create 0% VAT invoices if need be'",
+         _zero_vat_invoices)
     def _first_delivery_payment():
         from . import crm as _crm, engine as _en, gate as _gate, pipeline as _pl
         rx = _crm._FIRST_DELIVERY_LINK

@@ -116,8 +116,33 @@ def splits_of(entry: dict) -> list[dict]:
 
 
 def vat_rate(data: dict) -> float:
-    m = re.search(r"(\d+(?:\.\d+)?)", str((data or {}).get("vat") or "5"))
+    v = (data or {}).get("vat")
+    m = re.search(r"(\d+(?:\.\d+)?)", "5" if v is None or str(v).strip() == "" else str(v))
     return float(m.group(1)) / 100 if m else 0.05
+
+
+# 0% VAT WHEN NEED BE (owner, 16 Dec 2026): "fix Cortex so that it can create 0% VAT invoices". The rate is stated by a
+# person per invoice (Talk's `vat`), never chosen by a model, and is REMEMBERED FOR THE QUOTATION (setting
+# quote_vat:<number>) so every later stage's pro forma and the tax invoice for the same supply carry the same
+# treatment. Nothing stated and nothing remembered = the company profile's rate (5%). The optional `vat_note`
+# (his words, e.g. why it is zero-rated) prints under the totals.
+def vat_for(number: str, data: dict, override=None) -> tuple[float, str]:
+    """(rate, note) for an invoice against `number`: an explicit override, else what was set for this quotation,
+    else the profile rate. Raises on a rate outside 0 to 100."""
+    if override is not None and str(override).strip() != "":
+        pct = float(re.sub(r"[^\d.]", "", str(override)) or "nan")
+        if not 0 <= pct <= 100:
+            raise ValueError(f"a VAT rate of {override} is not a percentage")
+        return pct / 100, ""
+    rem = db.setting_get(f"quote_vat:{number}") or {}
+    if isinstance(rem, dict) and rem.get("pct") is not None:
+        return float(rem["pct"]) / 100, str(rem.get("note") or "")
+    return vat_rate(data), ""
+
+
+def remember_vat(number: str, rate: float, note: str = "", by: str = "") -> None:
+    db.setting_set(f"quote_vat:{number}", {"pct": round(rate * 100, 4), "note": note or "",
+                                           "set": datetime.date.today().isoformat(), "by": by})
 
 
 def gross_of(entry: dict, data: dict) -> float:
@@ -272,9 +297,11 @@ def stage_label(pl: dict, idx: int, n: int) -> str:
 # --------------------------------------------------------------------------- issue + render
 
 def issue(company: dict, data: dict, number: str, *, version: int | None = None, stage: int | None = None,
-          deal_id: int | None = None, billed_to: list | None = None, out_dir: str = OUT_DIR) -> dict:
+          deal_id: int | None = None, billed_to: list | None = None, out_dir: str = OUT_DIR,
+          vat_pct=None, vat_note: str = "") -> dict:
     """Issue ONE pro forma for one payment stage of a stored quotation version. `stage` is 1-based; omitted =
-    the first stage with no live pro forma. A stage is never invoiced twice. Returns the registry row + path."""
+    the first stage with no live pro forma. A stage is never invoiced twice. Returns the registry row + path.
+    `vat_pct` = a rate a person stated (e.g. 0); omitted = the one set for this quotation, else the profile's."""
     entry = entry_for(number, version)
     if not entry:
         raise ValueError(f"no stored quotation {number}" + (f" v{version}" if version else ""))
@@ -297,7 +324,7 @@ def issue(company: dict, data: dict, number: str, *, version: int | None = None,
     sp = splits[int(stage) - 1]
     pl = plan(company["id"])
     spec = entry.get("spec") or {}
-    rate = vat_rate(data)
+    rate, _kept_note = vat_for(number, data, vat_pct)
     amount = round(net * sp["pct"] / 100, 2)
     vat = round(amount * rate, 2)
     today = datetime.date.today()
@@ -306,7 +333,8 @@ def issue(company: dict, data: dict, number: str, *, version: int | None = None,
            "due_text": sp["due"], "net": net, "amount": amount, "vat": vat, "total": round(amount + vat, 2),
            "currency": (data.get("currency") or "AED").upper(), "customer": spec.get("customer") or "",
            "date": today.isoformat(), "due": (today + datetime.timedelta(days=int(pl.get("due_days") or 0))).isoformat(),
-           "deal_id": int(deal_id) if deal_id else None, "status": "issued"}
+           "deal_id": int(deal_id) if deal_id else None, "status": "issued",
+           "vat_rate": rate, "vat_note": (vat_note or _kept_note or "").strip()}
     row["description"] = pl["description"].format(
         pct=f"{sp['pct']:g}", stage=stage_label(pl, int(stage) - 1, len(splits)), number=number, work=pl["work"])
     os.makedirs(out_dir, exist_ok=True)
@@ -383,10 +411,11 @@ td small {{ display: block; font-size: 8pt; }}
 </table>
 <div class="tot">
   <div><span>Subtotal</span><span>{m(row["amount"])}</span></div>
-  <div><span>VAT ({vat_rate(data) * 100:g}%)</span><span>{m(row["vat"])}</span></div>
+  <div><span>VAT ({float(row.get("vat_rate", vat_rate(data))) * 100:g}%)</span><span>{m(row["vat"])}</span></div>
   <div class="line"><span>Total</span><span>{m(row["total"])}</span></div>
   <div class="final"><span>Amount Due ({cur})</span><span>{m(row["total"])}</span></div>
 </div>
+{f'<div class="bank">{_e(row.get("vat_note"))}</div>' if row.get("vat_note") else ""}
 <div class="bank"><div class="lab">Bank Details</div>{"<br>".join(_e(b) for b in bank)}</div>
 <div class="foot">{_e(pl.get("footer"))}</div>
 </body></html>"""

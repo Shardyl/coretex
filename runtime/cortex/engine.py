@@ -10415,6 +10415,13 @@ def _pf_money(v, cur: str = "AED") -> str:
     return f"{cur} {float(v):,.2f}"
 
 
+def _vat_words(rec: dict) -> str:
+    """How an invoice total is described: 'including VAT', or '(VAT at 0%)' on a zero-rated invoice (16 Dec 2026),
+    so no card, timeline entry or email brief tells the client VAT is included when none was charged."""
+    r = (rec or {}).get("vat_rate")
+    return "(VAT at 0%)" if r is not None and float(r) == 0 else "including VAT"
+
+
 def _proforma_billed_to(deal_id, customer: str) -> list:
     """The COMPANY a pro forma is made out to, never a person (owner, 21 Sep 2026): the client account's
     billing block when one has been recorded (legal name, address lines, TRN), else the account's name."""
@@ -10445,9 +10452,12 @@ def _signed_record(deal_id) -> dict | None:
 
 
 def deliver_proforma(company: str, number: str, *, version: int | None = None, stage: int | None = None,
-                     deal_id: int | None = None, billed_to: list | None = None, replace: str | None = None) -> dict:
+                     deal_id: int | None = None, billed_to: list | None = None, replace: str | None = None,
+                     vat_pct=None, vat_note: str = "", actor: str = "") -> dict:
     """Issue one pro forma against a stored quotation version and raise it as a card for review. Nothing is
-    sent. `replace` = a pro forma number to VOID first (its number is never reused; the record is kept)."""
+    sent. `replace` = a pro forma number to VOID first (its number is never reused; the record is kept).
+    `vat_pct` = a VAT rate a person stated (0 for a zero-rated invoice): it is remembered for this quotation, so
+    later stages and the tax invoice carry the same rate (proforma.vat_for)."""
     from . import proforma
     co = store.get_company_by_slug(company)
     if not co:
@@ -10492,7 +10502,10 @@ def deliver_proforma(company: str, number: str, *, version: int | None = None, s
     entry = proforma.entry_for(number, version)
     customer = (((entry or {}).get("spec") or {}).get("customer") or "")
     row = proforma.issue(co, data, number, version=version, stage=stage, deal_id=deal_id,
-                         billed_to=billed_to or _proforma_billed_to(deal_id, customer))
+                         billed_to=billed_to or _proforma_billed_to(deal_id, customer),
+                         vat_pct=vat_pct, vat_note=vat_note)
+    if vat_pct is not None and str(vat_pct).strip() != "":
+        proforma.remember_vat(number, float(row["vat_rate"]), row.get("vat_note") or "", by=actor)
     safe = re.sub(r"[^A-Za-z0-9 -]", "", customer)[:60].strip()
     name = f"{safe + ' - ' if safe else ''}Pro forma invoice {row['pi']} - {row['date']}.pdf"
     with open(row["path"], "rb") as fh:
@@ -10519,7 +10532,9 @@ def deliver_proforma(company: str, number: str, *, version: int | None = None, s
              f"{row['description']}\n"
              f"Quotation {number} v{row['v']}: {_pf_money(row['net'], cur)} before VAT. "
              f"Stage {row['stage']} of {row['stages']} ({row['pct']:g}%, {row['due_text'] or 'per the signed terms'}).\n\n"
-             f"Subtotal {_pf_money(row['amount'], cur)}\nVAT {_pf_money(row['vat'], cur)}\n"
+             f"Subtotal {_pf_money(row['amount'], cur)}\nVAT ({float(row['vat_rate']) * 100:g}%) "
+             f"{_pf_money(row['vat'], cur)}\n"
+             + (f"VAT note: {row['vat_note']}\n" if row.get("vat_note") else "") +
              f"Amount due {_pf_money(row['total'], cur)}\n\n"
              f"The PDF is attached to this card" + (f" and filed to the {filed} client folder on Drive" if filed else "")
              + ". Nothing has been sent. Approve it and I draft the email to the client with it attached; that "
@@ -10538,7 +10553,7 @@ def deliver_proforma(company: str, number: str, *, version: int | None = None, s
     if deal_id:
         pipeline.log_deal(int(deal_id), "proforma_issued",
                           f"Pro forma {row['pi']} issued: {row['description']}, {_pf_money(row['total'], cur)} "
-                          f"including VAT. Card {t['id']}.", ref=f"proforma:{row['pi']}")
+                          f"{_vat_words(row)}. Card {t['id']}.", ref=f"proforma:{row['pi']}")
     return t
 
 
@@ -10584,7 +10599,7 @@ def _approve_proforma(task: dict, skill: dict, company: dict, actor: str) -> dic
             "proforma": {"pi": pf.get("pi"), "number": pf.get("number")}, "attach_docs": refs,
             "brief": (f"Send pro forma invoice {pf.get('pi')} for \"{title}\". The PDF is attached to this email. "
                       f"These are the only figures you may state, exactly as written: {pf.get('description')}; "
-                      f"amount due {_pf_money(pf.get('total') or 0, cur)} including VAT; payment by bank transfer "
+                      f"amount due {_pf_money(pf.get('total') or 0, cur)} {_vat_words(pf)}; payment by bank transfer "
                       "to the account on the pro forma. They signed and returned the quotation: acknowledge it. "
                       "The INVOICE EMAIL standing rules on this skill govern the rest. Continue the conversation "
                       "we already have with them."),
@@ -10630,7 +10645,7 @@ def _proforma_sent(task: dict) -> None:
 # signature, no terms. Raised as a card; approving it drafts the (money) email, exactly as a pro forma does.
 def deliver_tax_invoice(company: str, number: str, *, version: int | None = None, deal_id: int | None = None,
                         billed_to: list | None = None, paid: float = 0.0, supply_date: str = "",
-                        replace: str | None = None) -> dict:
+                        replace: str | None = None, vat_pct=None, vat_note: str = "", actor: str = "") -> dict:
     from . import taxinvoice
     co = store.get_company_by_slug(company)
     if not co:
@@ -10680,7 +10695,11 @@ def deliver_tax_invoice(company: str, number: str, *, version: int | None = None
     trn = next((re.sub(r"(?i)^trn[:\s]*", "", x) for x in lines if re.match(r"(?i)^trn\b", x)), "")
     rest = [x for x in lines if not re.match(r"(?i)^trn\b", x)]
     inv = taxinvoice.build(co, number, version=version, billed_to=rest[0] if rest else "", billed_address=rest[1:],
-                           billed_trn=trn, paid=float(paid or 0), supply_date=supply_date or "")
+                           billed_trn=trn, paid=float(paid or 0), supply_date=supply_date or "",
+                           vat_pct=vat_pct, vat_note=vat_note)
+    if vat_pct is not None and str(vat_pct).strip() != "":
+        from . import proforma as _pfr
+        _pfr.remember_vat(number, float(inv["vat_rate"]), inv.get("vat_note") or "", by=actor)
     customer = inv["billed_to"]
     safe = re.sub(r"[^A-Za-z0-9 -]", "", customer)[:60].strip()
     name = f"{safe + ' - ' if safe else ''}Tax invoice {inv['no']} - {inv['date']}.pdf"
@@ -10703,10 +10722,12 @@ def deliver_tax_invoice(company: str, number: str, *, version: int | None = None
     except Exception as _de:  # noqa: BLE001
         print(f"[taxinvoice] drive: {type(_de).__name__}: {_de}", flush=True)
     cur = inv["currency"]
-    rec = {k: inv[k] for k in ("no", "date", "quotation", "net", "vat", "total", "paid", "due_amount", "currency")}
+    rec = {k: inv[k] for k in ("no", "date", "quotation", "net", "vat", "total", "paid", "due_amount", "currency",
+                                "vat_rate", "vat_note")}
     draft = (f"TAX INVOICE {inv['no']} for {customer or 'the client'}\n\n"
              f"Against quotation {inv['quotation']}: {_pf_money(inv['net'], cur)} before VAT, "
-             f"VAT {_pf_money(inv['vat'], cur)}, total {_pf_money(inv['total'], cur)}"
+             f"VAT ({float(inv['vat_rate']) * 100:g}%) {_pf_money(inv['vat'], cur)}, total {_pf_money(inv['total'], cur)}"
+             + (f" ({inv['vat_note']})" if inv.get("vat_note") else "")
              + (f", paid {_pf_money(inv['paid'], cur)}" if inv.get("paid") else "")
              + f". Amount due {_pf_money(inv['due_amount'], cur)}.\n\n"
              + ("" if trn else "Billed To carries no TRN: if the client is VAT registered, tell Talk their TRN and "
@@ -10727,7 +10748,7 @@ def deliver_tax_invoice(company: str, number: str, *, version: int | None = None
     if deal_id:
         pipeline.log_deal(int(deal_id), "tax_invoice_issued",
                           f"Tax invoice {inv['no']} issued against {inv['quotation']}: {_pf_money(inv['total'], cur)} "
-                          f"including VAT. Card {t['id']}.", ref=f"taxinvoice:{inv['no']}")
+                          f"{_vat_words(inv)}. Card {t['id']}.", ref=f"taxinvoice:{inv['no']}")
     return t
 
 
@@ -10771,7 +10792,7 @@ def _approve_tax_invoice(task: dict, skill: dict, company: dict, actor: str) -> 
             "tax_invoice": {"no": ti.get("no"), "number": req.get("number")}, "attach_docs": refs,
             "brief": (f"Send tax invoice {ti.get('no')} for \"{title}\". The PDF is attached to this email. These are "
                       f"the only figures you may state, exactly as written: total {_pf_money(ti.get('total') or 0, cur)} "
-                      f"including VAT; " + (f"amount due {_pf_money(due, cur)}, payable by bank transfer to the account "
+                      f"{_vat_words(ti)}; " + (f"amount due {_pf_money(due, cur)}, payable by bank transfer to the account "
                                             "on the invoice" if due > 0 else "nothing further is due")
                       + ". The INVOICE EMAIL standing rules on this skill govern the rest. Continue the conversation "
                         "we already have with them."),

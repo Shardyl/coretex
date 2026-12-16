@@ -139,8 +139,10 @@ td {{ text-align: right; padding: 7px 0 7px 8px; border-bottom: 1px solid #D5DAD
 
 def build(company: dict, number: str, *, version: int | None = None, billed_to: str = "", billed_address=None,
           billed_trn: str = "", invoice_no: str | None = None, paid: float = 0.0, due_days: int = 0,
-          supply_date: str = "", out_path: str | None = None, sample: bool = False) -> dict:
-    """A tax invoice for the whole supply on a quotation version. `sample` renders without claiming a number."""
+          supply_date: str = "", out_path: str | None = None, sample: bool = False,
+          vat_pct=None, vat_note: str = "") -> dict:
+    """A tax invoice for the whole supply on a quotation version. `sample` renders without claiming a number.
+    `vat_pct` = a rate a person stated (e.g. 0); omitted = the one set for this quotation, else the profile's."""
     data = (db.one("select data from company_profiles where company_id=%s", (company["id"],)) or {}).get("data") or {}
     reg = db.setting_get(f"quote_versions:{number}") or []
     entry = next((e for e in reg if int(e.get("v") or 0) == int(version)), None) if version else (reg[-1] if reg else None)
@@ -150,7 +152,8 @@ def build(company: dict, number: str, *, version: int | None = None, billed_to: 
     net = round(sum(x["total"] for x in lines), 2)
     if abs(net - float(proforma.net_of(entry))) > 0.05:
         raise ValueError(f"the lines of {number} v{entry.get('v')} do not add up to its total; nothing issued")
-    rate = proforma.vat_rate(data)
+    rate, _kept_note = proforma.vat_for(number, data, vat_pct)
+    vat_note = (vat_note or _kept_note or "").strip()
     vat = round(net * rate, 2)
     entity = (proforma.plan(company) or {}).get("seq") or company.get("slug") or ""
     if not invoice_no:
@@ -166,7 +169,8 @@ def build(company: dict, number: str, *, version: int | None = None, billed_to: 
            "currency": (data.get("currency") or "AED").upper(),
            "billed_to": billed_to or (entry.get("spec") or {}).get("customer") or "",
            "billed_address": billed_address or [], "billed_trn": billed_trn,
-           "note": f"Supply as agreed under quotation {number} v{entry.get('v')}."}
+           "vat_note": vat_note,
+           "note": f"Supply as agreed under quotation {number} v{entry.get('v')}." + (f" {vat_note}" if vat_note else "")}
     path = out_path or os.path.join(OUT, f"tax-invoice-{company.get('slug')}-{invoice_no}.pdf".replace(" ", "-"))
     render(company, data, inv, path)
     return {**inv, "path": path}

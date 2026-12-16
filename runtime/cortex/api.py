@@ -4264,6 +4264,11 @@ SKILL_TOOLS = [
         "stage": {"type": "integer", "description": "1-based payment stage; omit for the first stage not yet invoiced"},
         "billed_to": {"type": "array", "items": {"type": "string"}},
         "replace": {"type": "string", "description": "a pro forma number to void and reissue, e.g. PI-2026-0003"},
+        "vat": {"type": "number", "description": "VAT rate in percent, ONLY when the person states one (0 for a 0% / "
+                                                 "zero-rated invoice). It is remembered for this quotation, so later "
+                                                 "stages and the tax invoice use it too. Omit otherwise (5%)."},
+        "vat_note": {"type": "string", "description": "optional line printed under the totals, only in the person's "
+                                                      "own words (e.g. why it is zero-rated); never invent one"},
         "deal_id": {"type": "integer"}},
         "required": ["company", "number"]}},
     {"name": "issue_tax_invoice",
@@ -4287,6 +4292,11 @@ SKILL_TOOLS = [
         "paid": {"type": "number", "description": "amount already received including VAT, only as Rashad states it"},
         "supply_date": {"type": "string", "description": "YYYY-MM-DD, only when the supply date differs from today"},
         "replace": {"type": "string", "description": "a tax invoice number to void and reissue"},
+        "vat": {"type": "number", "description": "VAT rate in percent, ONLY when the person states one (0 for a 0% / "
+                                                 "zero-rated invoice). Omit to use the rate set for this quotation "
+                                                 "(e.g. on its pro forma), else 5%."},
+        "vat_note": {"type": "string", "description": "optional line printed on the invoice, only in the person's own "
+                                                      "words (e.g. why it is zero-rated); never invent one"},
         "deal_id": {"type": "integer"}},
         "required": ["company", "number"]}},
     {"name": "set_tax_invoice_sequence",
@@ -5465,12 +5475,14 @@ def _exec_skill_tool(name: str, inp: dict, u: dict | None = None) -> str:
                 _sr = engine._signed_record(int(_did))
                 _ver = _sr["v"] if _sr and _sr["number"] == _num else None
             t = engine.deliver_proforma(_co["slug"], _num, version=_ver, stage=inp.get("stage"), deal_id=_did,
-                                        billed_to=inp.get("billed_to"), replace=inp.get("replace"))
+                                        billed_to=inp.get("billed_to"), replace=inp.get("replace"),
+                                        vat_pct=inp.get("vat"), vat_note=str(inp.get("vat_note") or ""),
+                                        actor=_person(u) or "owner")
         except ValueError as _e:
             return str(_e)
         _pf = (t.get("request") or {}).get("proforma") or {}
         return (f"issued pro forma {_pf.get('pi')}: {_pf.get('description')}, {_pf.get('currency')} "
-                f"{float(_pf.get('total') or 0):,.2f} including VAT. It is card #{t['id']} in the Inbox with the PDF "
+                f"{float(_pf.get('total') or 0):,.2f} {engine._vat_words(_pf)}. It is card #{t['id']} in the Inbox with the PDF "
                 "attached; nothing has been sent. Approving that card drafts the email, which only Rashad can send.")
     if name in ("issue_tax_invoice", "set_tax_invoice_sequence"):
         from . import taxinvoice, proforma as _pfm
@@ -5488,12 +5500,14 @@ def _exec_skill_tool(name: str, inp: dict, u: dict | None = None) -> str:
             t = engine.deliver_tax_invoice(_co["slug"], str(inp.get("number") or "").strip().upper(),
                                            version=inp.get("version"), deal_id=inp.get("deal_id"),
                                            billed_to=inp.get("billed_to"), paid=float(inp.get("paid") or 0),
-                                           supply_date=inp.get("supply_date") or "", replace=inp.get("replace"))
+                                           supply_date=inp.get("supply_date") or "", replace=inp.get("replace"),
+                                           vat_pct=inp.get("vat"), vat_note=str(inp.get("vat_note") or ""),
+                                           actor=_person(u) or "owner")
         except ValueError as _e:
             return str(_e)
         _ti = (t.get("request") or {}).get("tax_invoice") or {}
         return (f"issued tax invoice {_ti.get('no')} against {_ti.get('quotation')}: {_ti.get('currency')} "
-                f"{float(_ti.get('total') or 0):,.2f} including VAT, amount due {float(_ti.get('due_amount') or 0):,.2f}. "
+                f"{float(_ti.get('total') or 0):,.2f} {engine._vat_words(_ti)}, amount due {float(_ti.get('due_amount') or 0):,.2f}. "
                 f"Card #{t['id']} in the Inbox with the PDF; nothing has been sent.")
     if name == "lead_source":
         from . import lptrack

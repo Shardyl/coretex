@@ -526,6 +526,19 @@ Cockpit (cortex-v97): `threadLine` under the opportunity line ("Sending on: <sub
 `POST /api/tasks/{id}/thread` {key} | {new_subject}. Picking never redrafts the body. Regress case: "an email card
 says which thread it sends on...".
 
+## 0% VAT invoices (owner, 16 Dec 2026)
+
+"Fix Cortex so that it can create 0% VAT invoices if need be." Pro formas and tax invoices took the profile's 5%
+with no way round it (and a profile `vat` of 0 silently became 5). Now Talk's `issue_proforma` and `issue_tax_invoice`
+take `vat` (a percent, only as a person states it) and an optional `vat_note` (his words, printed on the document).
+`proforma.vat_for(number, data, override)` decides the rate: the stated one, else the rate remembered for that
+QUOTATION (setting `quote_vat:<number>`, written by `remember_vat` when a rate is stated), else the profile's. So
+once stage 1 goes at 0%, stage 2 and the tax invoice for the same supply follow without being told. The PDFs print
+the real rate ("VAT (0%)"), and every card, timeline entry and email brief says "(VAT at 0%)" instead of
+"including VAT" (`engine._vat_words`). The quotation itself still prints the profile rate. To undo a remembered
+rate, issue the next invoice with `vat=5` (or delete the setting). Regress case: "a pro forma or tax invoice can be
+issued at 0% VAT...".
+
 ## First delivery starts the final-payment chase (owner, 10 Dec 2026)
 
 "Whenever Cortex sees an email go out, usually with a WeTransfer link on first delivery of any project ... draft an

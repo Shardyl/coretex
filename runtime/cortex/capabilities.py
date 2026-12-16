@@ -170,7 +170,9 @@ CAPABILITIES: list[tuple[str, str]] = [
      "clock starts when it goes. You never type an amount on any of this. A TAX INVOICE is its own document: "
      "issue_tax_invoice(company, number, billed_to=, paid=) (UAE VAT format, no signature, no terms, figures from "
      "the stored quotation, number from the sequence Rashad sets with set_tax_invoice_sequence); never build a "
-     "quotation for an invoice."),
+     "quotation for an invoice. 0% VAT: both take vat= (a percent, ONLY when he says so, e.g. vat=0 for a "
+     "zero-rated invoice) and an optional vat_note in his words; the rate is remembered for that quotation, so "
+     "every later pro forma and its tax invoice carry it too. Never decide a rate yourself."),
     ("WhatsApp — inbound, and approved FROM WhatsApp",
      "Inbound WhatsApp arrives through Meta's Cloud API webhook. Cortex captures the contact in the CRM by "
      "PHONE (a WhatsApp contact has no email), triages it (enquiry / personal / supplier / spam), decodes the "
