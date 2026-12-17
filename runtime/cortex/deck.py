@@ -576,7 +576,7 @@ class _Deck:
             f'{self._foot(section)}</div>')
 
     def lead(self, kicker: str, title: str, caption: str, image: str | None, href: str,
-             section: str = "Watch", play: bool = True):
+             section: str = "Watch", play: bool = True, sub: str = ""):
         """A film shown FULL FRAME before anything is explained: the whole page is the link. For the
         one piece of work that says more than the deck does.
 
@@ -598,7 +598,8 @@ class _Deck:
             'text-decoration:none"></a>'
             f'<div style="position:absolute;bottom:96px;left:72px;right:72px"><h3>{_esc(kicker)}</h3>'
             f'<div class="rule"></div><h1 style="font-size:44px">{_esc(title)}</h1>'
-            f'<p style="margin-top:12px;max-width:760px">{_esc(caption)}</p></div>'
+            + (f'<p style="margin-top:8px;font-size:22px;color:#FFFFFF;font-weight:600">{_esc(sub)}</p>' if sub else "")
+            + f'<p style="margin-top:12px;max-width:860px">{_esc(caption)}</p></div>'
             f'{self._foot(section)}</div>')
 
     def cards(self, kicker: str, heading: str, cards: list, bullets: list | None = None, section: str = "",
@@ -905,7 +906,17 @@ class _Deck:
     def casestudy(self, kicker: str, client: str, heading: str, body: str, bullets: list,
                   films: list, section: str = ""):
         """One named client: what we did, and their OWN films from the library underneath at native
-        16:9. The films are supplied by code, so the page can only ever cite work we actually hold."""
+        16:9. The films are supplied by code, so the page can only ever cite work we actually hold.
+
+        ONE FILM IS SHOWN FULL FRAME (owner, 17 Dec 2026: "never should there be one single video tucked over to
+        the left with a blank space"). A lone film becomes a lead page: the film is the page, the client and the
+        heading over it, the whole page a link to watch."""
+        if len(films) == 1:
+            f = films[0]
+            self.lead(kicker, client or f.get("label") or f.get("title") or "", body, f.get("thumb"),
+                      f"https://www.youtube.com/watch?v={f['youtube_video_id']}", section=section or "Case study",
+                      sub=heading)
+            return
         n = max(1, len(films))
         w = {1: 470, 2: 470, 3: 352}.get(n, 352)
         h = int(w * 9 / 16)
@@ -940,6 +951,12 @@ class _Deck:
         # Four or more at 362px each ran off the side of the page: 6 x 362 is nearly twice the
         # 1136px the pad allows. Four to six wrap three to a row; one to three are unchanged.
         films = list(films)[:6]
+        if len(films) == 1 and not playlist:     # one film is shown FULL FRAME (owner, 17 Dec 2026)
+            f = films[0]
+            self.lead(kicker, heading or f.get("label") or f.get("title") or "",
+                      intro or _sentence(f.get("caption")), f.get("thumb"),
+                      f"https://www.youtube.com/watch?v={f['youtube_video_id']}", section=section or "Samples")
+            return
         n = max(1, len(films))
         # FOUR GO IN ONE ROW (22 Oct 2026). Four split 2+2 made two rows 242px tall, and
         # under a chunky 58px heading the second row pushed the page over: the Wasl

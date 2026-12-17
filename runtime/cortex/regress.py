@@ -1609,6 +1609,24 @@ def _cases():
     case("a pro forma or tax invoice can be issued at 0% VAT, and the rate stays with that quotation",
          "owner 16 Dec: 'fix Cortex so that it can create 0% VAT invoices if need be'",
          _zero_vat_invoices)
+    def _single_film_full_frame():
+        th = None
+        film = {"youtube_video_id": "abc123XYZ00", "title": "One film", "label": "One film", "caption": "c"}
+        d = deck._Deck(_co("sensa"), "T", "#00DAFF", "", "")
+        d.casestudy("04 - Case study", "Atlantis The Royal", "A day told as a dream", "Body.", ["b"],
+                    [{**film, "thumb": th}])
+        d.samples("K", "Heading", "Intro.", [{**film, "thumb": th}])
+        two = deck._Deck(_co("sensa"), "T", "#00DAFF", "", "")
+        two.casestudy("K", "C", "H", "B", [], [{**film, "thumb": th}, {**film, "thumb": th}])
+        lone = d.pages[0]
+        return (len(d.pages) == 2 and "width:1280px;height:720px;display:block" in lone
+                and "Atlantis The Royal" in lone and "A day told as a dream" in lone
+                and "watch?v=abc123XYZ00" in lone and "width:1280px;height:720px;display:block" in d.pages[1]
+                and "width:1280px;height:720px;display:block" not in two.pages[0])
+    case("a page with one film shows it full frame, never tucked left beside blank space",
+         "owner 17 Dec: 'never should there be one single video tucked over to the left'",
+         _single_film_full_frame)
+
     def _first_delivery_payment():
         from . import crm as _crm, engine as _en, gate as _gate, pipeline as _pl
         rx = _crm._FIRST_DELIVERY_LINK
