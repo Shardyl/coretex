@@ -5269,6 +5269,13 @@ never wasted. `cortex/instantly.py`. Instantly finds and sends; Cortex is the re
   it called a real bounce (dwtc.com) "deliverable, low risk" with no catch-all flag. Owner: stay on Instantly.
   Credit drain 2-3 Dec was the Super Search (card 2068 approved 2 Dec 13:16 Dubai, 7 of 9 searches, 8,844 people
   revealed asynchronously at 1-2 credits each), not the address checks.
+- **No booking link in a cold email (owner, 17 Dec 2026: "we don't know who we're communicating with").** A cold
+  email or campaign step invites a REPLY ('just reply to this email'); the booking link (profile meeting_link) is
+  offered only in our reply card once they write back. Skill 120 GOAL AND OFFER rule (backup
+  `skill120_rules:backup-2026-12-17-nobooking`); `plan_campaign` no longer passes meeting_link; `parse_sequence`
+  refuses `_BOOKING` (calendar/calendly links, 'book a call', 'pick a time', 'schedule a call'). Live campaign 2069
+  edited in place the same day (all 4 steps, sequence PATCH, still active; 5,804 sent, 56 bounced, 11 replies by then).
+  Re-engagement emails (personal, skill 172) keep their booking link.
 
 **Fitness v218 (owner, 7 Dec 2026): "not comparable" cardio sessions.** A session can be kept in history but never count
 as a PR (e.g. a 4x4 done without the usual 3x3 primer). Column `fitness.cardio_sessions.no_pr` (null on push = keep the
