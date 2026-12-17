@@ -1595,7 +1595,15 @@ build the capability when it is missing).
   = `python prep.py <pdf> <dir> caps|profile`, tar to the box, `sudo -u cortex bash /tmp/runbox.sh slides_build2.py
   <dir> "<title>" [folder_id]` (it trashes the earlier copy with that title). A CLIENT deck passes its SENSA CLIENTS folder id as the third argument so it never lands in Documents (2 Nov 2026: DSO "The Line She Set Moving v4 (Google Slides)", id 10le4KxNyDPBpvVG0fXlM7phUkXdIKnYI2yvbbAQhYdc, in the DSO client folder). A deck with no films is just the page renders, one per slide. Needs the Slides API ON in coretex-499507 and the
   `presentations` scope (both done 21 Oct). Not in the document library (a native Slides file has no bytes to file).
-- **AI Production Capabilities Deck = library doc 1179** (21 Oct 2026): v2 plus an aerial page (AI drone showreel
+- **AI Production Capabilities Deck = library doc 1964** (owner, 17 Dec 2026), superseding 1258 (26 Oct) and 1179.
+  Built through `create_capabilities_deck` (card 2309), 13 pages: Dubai Silicon Oasis District IO as the full-frame lead
+  film, then Atlantis The Royal, AI presenters (Sharjah Sustainable City, Jumeirah Golf Estates agent walkthrough, Welf),
+  HBMSU engineer featured, HBMSU nurse + pilot, Calidus 8x8 LIFV demo (media 359, unlisted, uploaded through the
+  connector queue from the 1 Dec WeTransfer; Calidus is still a prospect, so check before it goes to other clients),
+  Shama Qabilah, D-Marin. Profile `ai_capabilities_deck_doc`, skill 2001's rule and Talk's note repointed (backups
+  `*:backup-2026-12-17`). Slides twin 1xQ5RWj05aCOjX1IL3CoWt1fIrs8BRs8nyuOfIyryvI8. HBMSU film counts and student
+  numbers were left out: no source for them in Cortex.
+- **AI Production Capabilities Deck = library doc 1179** (21 Oct 2026, superseded): v2 plus an aerial page (AI drone showreel
   zFM7OW-9Iqk, ground footage + satellite reference imagery), 18 pages, superseding 1136; profile, taught note and
   skill 2001 repointed (backups `*:backup-2026-10-21`). OWNER, 21 Oct: old versions must not clutter a Drive search, so
   the ten older deck copies in SENSA CORTEX / Documents/Archive were TRASHED on Drive (recoverable 30 days); library
