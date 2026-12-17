@@ -474,15 +474,14 @@ def plan_campaign(company: dict, name: str, spec: dict, media_ids=None, notes: s
         return {"error": "No active Instantly sending mailboxes match this company's sender_match."}
     sender = f"{snd[0].get('first_name') or ''} {snd[0].get('last_name') or ''}".strip()
     films = _media(media_ids)
-    prof = profile.get(company["id"]) or {}
-    booking = prof.get("meeting_link") or ""
     lines = [f"Write the email sequence for a NEW cold email campaign: '{name}'.",
              f"AUDIENCE: {n} people from our CRM" + (f" (filters: {json.dumps(spec)})" if spec else "")
              + ". Most common titles: " + "; ".join(d["top_titles"][:6])
              + ". Most common companies: " + "; ".join(d["top_companies"][:6]) + ".",
              f"SENT AS: {sender}, from the company's own outreach mailboxes. Sign off as that person." if sender else "",
              films_block(films),
-             f"BOOKING LINK (the only booking link you may use): {booking}" if booking else "",
+             # NO BOOKING LINK IN A COLD EMAIL (owner, 17 Dec 2026): they reply; the link comes in our reply
+             "NO BOOKING LINK: invite them to reply to the email; never include or mention a booking or calendar link.",
              ("OWNER'S NOTES FOR THIS CAMPAIGN: " + notes) if notes else "",
              "Follow this skill's standing rules for cadence, sender, offer, samples and what we never say.",
              SEQUENCE_CONTRACT]
@@ -508,6 +507,11 @@ _CHASE = re.compile(r"\b(?:follow(?:ing)?[- ]up|circling back|circle back|bumpin
                     # card 2069's first fresh redraft still said these (owner, 1 Dec 2026)
                     r"still worth|one (?:more|last|final) (?:reference|example|film|look|note|try)|last note)\b",
                     re.I)
+# NO BOOKING LINK IN A COLD EMAIL (owner, 17 Dec 2026: "we don't know who we're communicating with"): a step that
+# carries or mentions a booking/calendar link is refused; they reply, and the link is offered in our reply
+_BOOKING = re.compile(r"calendar\.app\.google|calendly\.com|cal\.com/|tidycal|hubspot\.com/meetings|"
+                      r"\bbook(?:ing)? (?:a |your )?(?:time|call|slot|meeting)\b|\bbooking link\b|"
+                      r"\bpick a time\b|\bschedule a (?:short )?call\b", re.I)
 _STEP = re.compile(r"^\s*EMAIL\s+(\d+)\s*\|\s*DAY\s+(\d+)\s*$", re.I | re.M)
 
 
@@ -534,6 +538,9 @@ def parse_sequence(draft: str) -> list[dict]:
         chase = _CHASE.search(s["body"]) or _CHASE.search(s["subject"])
         if chase:
             raise ValueError(f"email {n} refers back to an earlier email ('{chase.group(0)}'); each one stands alone")
+        book = _BOOKING.search(s["body"])
+        if book:
+            raise ValueError(f"email {n} offers a booking link ('{book.group(0)}'); cold emails invite a reply instead")
         if _TAG.search(s["subject"]):
             raise ValueError(f"email {n}'s subject uses a merge tag; subjects carry none")
         bad = sorted({t for t in _TAG.findall(s["body"]) if t not in MERGE_TAGS})

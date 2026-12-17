@@ -3961,6 +3961,28 @@ def _cases():
                 and "m.email_check" in where and ["invalid", "catch_all"] in params
                 and src.index("verify_emails(") < src.index('"/leads/add"')
                 and "stamp_checks(chunk)" in inspect.getsource(_in.verify_emails))
+    def _instantly_no_booking():
+        from . import instantly as _in
+        opt = 'If you are sure you will never need us, just reply "out" and I will not message you again.'
+        ok = ("EMAIL 1 | DAY 0\nSUBJECT: A different way\nBODY:\n{{greeting}}\n\nA film.\n\nIf it is worth a "
+              "short conversation, just reply to this email.\n\nBest regards,\n\nRashad\n\n" + opt)
+        bad = [ok.replace("just reply to this email.", "pick a time here: https://calendar.app.google/6BbiqvvaEReLTXij8"),
+               ok.replace("just reply to this email.", "book a call: https://calendly.com/x"),
+               ok.replace("just reply to this email.", "would it be possible to schedule a short call this week?")]
+        refused = 0
+        for b in bad:
+            try:
+                _in.parse_sequence(b)
+            except ValueError as e:
+                refused += "booking" in str(e)
+        good = len(_in.parse_sequence(ok)) == 1
+        src = inspect.getsource(_in.plan_campaign)
+        return good and refused == 3 and "meeting_link" not in src and "NO BOOKING LINK" in src
+    case("a cold campaign email never carries or mentions a booking link: it invites a reply, and the link is "
+         "offered only in our reply",
+         "owner, 17 Dec 2026 (card 2069 had the calendar link in all four emails; 'we don't know who we're "
+         "communicating with')", _instantly_no_booking)
+
     case("every address is checked before a campaign sends to it: dead and catch-all addresses are stamped on the "
          "contact, never carved again and taken out of the campaign (bounced and replied leads left alone)",
          "card 2069, 3 Dec 2026 (1,101 unchecked June Super Search addresses, 12% bounced, Instantly paused it)",
